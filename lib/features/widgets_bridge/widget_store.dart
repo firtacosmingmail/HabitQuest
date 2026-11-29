@@ -9,8 +9,13 @@ abstract interface class WidgetStore {
   /// Writes [value] under [key] (`null` removes it).
   Future<void> write(String key, String? value);
 
-  /// Asks every home-screen widget (see `WidgetConstants`) to redraw.
+  /// Asks the habit and quote widgets (`WidgetConstants.androidProviders` /
+  /// `iosKinds`) to redraw.
   Future<void> refreshWidgets();
+
+  /// Asks the Work split widget (`WidgetConstants.androidWorkSplitProvider`
+  /// / `iosWorkSplitKind`) to redraw.
+  Future<void> refreshWorkSplitWidget();
 }
 
 /// In-memory [WidgetStore] for tests.
@@ -19,6 +24,9 @@ class MemoryWidgetStore implements WidgetStore {
 
   /// Number of [refreshWidgets] calls.
   int refreshCount = 0;
+
+  /// Number of [refreshWorkSplitWidget] calls.
+  int workSplitRefreshCount = 0;
 
   MemoryWidgetStore([Map<String, String>? initial]) : data = {...?initial};
 
@@ -36,4 +44,7 @@ class MemoryWidgetStore implements WidgetStore {
 
   @override
   Future<void> refreshWidgets() async => refreshCount++;
+
+  @override
+  Future<void> refreshWorkSplitWidget() async => workSplitRefreshCount++;
 }
