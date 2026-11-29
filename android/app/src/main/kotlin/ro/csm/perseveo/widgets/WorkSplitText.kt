@@ -44,7 +44,7 @@ object WorkSplitText {
     // Conservative glyph metrics for the system sans-serif, in em: the
     // average width of a mixed-case character and the line height (with the
     // font padding TextView adds).
-    private const val CHAR_WIDTH_EM = 0.58f
+    private const val CHAR_WIDTH_EM = 0.5f
     private const val LINE_HEIGHT_EM = 1.25f
 
     /**
