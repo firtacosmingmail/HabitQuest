@@ -1,15 +1,15 @@
 // Renders the Perseveo app icon PNGs in assets/icon/ from the same
-// geometry as the SVG master (assets/icon/icon.svg).
+// geometry as the SVG master (assets/icon/icon.svg, "Peak Ring").
 //
 // macOS has no SVG rasteriser that keeps transparency (qlmanage paints on
 // white), so the layers are drawn with dart:ui instead. Run it with:
 //
 //   flutter test tool/render_app_icon.dart
 //
+// then regenerate the platform icons with `dart run flutter_launcher_icons`.
 // It lives outside test/ so the normal `flutter test` run does not rewrite
 // the assets. Keep the numbers below in sync with the SVG files.
 import 'dart:io';
-import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:flutter/painting.dart';
@@ -17,42 +17,79 @@ import 'package:flutter_test/flutter_test.dart';
 
 const double _size = 1024;
 
-const _bgStops = [Color(0xFFFFD45C), Color(0xFFFFAA3F), Color(0xFFFF7F45)];
-const _shieldTop = Color(0xFF8A5FFF);
-const _shieldBottom = Color(0xFF6A3BF0);
-const _shadow = Color(0x47B8441A); // #B8441A at 28 %
-const _coral = Color(0xFFFF6B6B);
+/// The adaptive-icon layers draw the motif at 2/3 scale around the centre so
+/// the 66% visible area of an Android launcher matches the full-square icon.
+const double _adaptiveScale = 2 / 3;
+
+const _skyTop = Color(0xFF2A2357);
+const _skyBottom = Color(0xFF17142B);
+const _mountainTop = Color(0xFF6A55E0);
+const _mountainBottom = Color(0xFF332A7A);
+const _flagGold = Color(0xFFFFC93C);
 const _white = Color(0xFFFFFFFF);
 
-const _badgeCenter = Offset(680, 668);
+/// Trail step colours (mint, sky, lavender, bubblegum); the last step is a
+/// faded white — still ahead of you.
+const _stepColors = [
+  Color(0xFF2EC4B6),
+  Color(0xFF4CC9F0),
+  Color(0xFFA57BFF),
+  Color(0xFFF15BB5),
+];
+const _lastStep = Color(0x4DFFFFFF); // white at 30 %
 
-Path _shieldPath() => Path()
-  ..moveTo(300, 300)
-  ..quadraticBezierTo(300, 272, 328, 270)
-  ..cubicTo(400, 264, 462, 246, 512, 214)
-  ..cubicTo(562, 246, 624, 264, 696, 270)
-  ..quadraticBezierTo(724, 272, 724, 300)
-  ..lineTo(724, 480)
-  ..cubicTo(724, 630, 630, 730, 512, 800)
-  ..cubicTo(394, 730, 300, 630, 300, 480)
+const double _stepWidth = 62;
+const double _stepGap = 40;
+
+/// Switchback corners of the trail, bottom to summit.
+const _trail = [
+  Offset(560, 1000),
+  Offset(290, 850),
+  Offset(700, 705),
+  Offset(415, 590),
+  Offset(580, 490),
+  Offset(512, 410),
+];
+
+/// (x, y, radius, opacity)
+const _stars = [
+  [220.0, 270.0, 8.0, 0.55],
+  [330.0, 180.0, 6.0, 0.40],
+  [800.0, 250.0, 7.0, 0.50],
+  [870.0, 400.0, 5.0, 0.35],
+  [160.0, 430.0, 5.0, 0.35],
+];
+
+Path _mountainPath() => Path()
+  ..moveTo(20, 1080)
+  ..lineTo(478, 368)
+  ..quadraticBezierTo(512, 316, 546, 368)
+  ..lineTo(1004, 1080)
   ..close();
 
-Path _checkPath() => Path()
-  ..moveTo(404, 494)
-  ..lineTo(484, 574)
-  ..lineTo(628, 420);
+Path _flagPath() => Path()
+  ..moveTo(518, 194)
+  ..lineTo(636, 234)
+  ..quadraticBezierTo(650, 240, 636, 248)
+  ..lineTo(518, 292)
+  ..close();
 
-/// Five-point star, outer radius 48 / inner 22, scaled 1.15 around the badge.
-Path _starPath() {
-  final path = Path();
-  for (var k = 0; k < 10; k++) {
-    final radius = k.isEven ? 48.0 : 22.0;
-    final angle = (-90 + 36 * k) * math.pi / 180;
-    final x = 680 + 1.15 * radius * math.cos(angle);
-    final y = 670 + 1.15 * radius * math.sin(angle);
-    k == 0 ? path.moveTo(x, y) : path.lineTo(x, y);
+final _flagPole = RRect.fromRectAndRadius(
+  const Rect.fromLTWH(501, 186, 22, 170),
+  const Radius.circular(11),
+);
+
+/// Each trail step as a line, shortened by [_stepGap] at both ends.
+List<(Offset, Offset)> _steps() {
+  final steps = <(Offset, Offset)>[];
+  for (var i = 0; i < _trail.length - 1; i++) {
+    final a = _trail[i];
+    final b = _trail[i + 1];
+    final d = b - a;
+    final u = d / d.distance;
+    steps.add((a + u * _stepGap, b - u * _stepGap));
   }
-  return path..close();
+  return steps;
 }
 
 Paint _fill(Color c) => Paint()
@@ -67,89 +104,99 @@ Paint _stroke(Color c, double width) => Paint()
   ..strokeJoin = StrokeJoin.round
   ..color = c;
 
-void _paintBackground(Canvas canvas) {
+void _scaleAroundCentre(Canvas canvas, double scale) => canvas
+  ..translate(_size / 2, _size / 2)
+  ..scale(scale)
+  ..translate(-_size / 2, -_size / 2);
+
+void _paintSky(Canvas canvas) {
   canvas.drawRect(
     const Rect.fromLTWH(0, 0, _size, _size),
     Paint()
       ..shader = ui.Gradient.linear(
         Offset.zero,
-        const Offset(_size, _size),
-        _bgStops,
-        const [0, 0.55, 1],
+        const Offset(0, _size),
+        const [_skyTop, _skyBottom],
       ),
   );
 }
 
-void _paintStar(Canvas canvas, Paint fill) {
-  final star = _starPath();
-  canvas.drawPath(star, fill);
-  canvas.drawPath(
-    star,
-    Paint()
-      ..isAntiAlias = true
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 11.5
-      ..strokeJoin = StrokeJoin.round
-      ..color = fill.color
-      ..blendMode = fill.blendMode,
-  );
+void _paintStars(Canvas canvas) {
+  for (final s in _stars) {
+    canvas.drawCircle(
+      Offset(s[0], s[1]),
+      s[2],
+      _fill(_white.withValues(alpha: s[3])),
+    );
+  }
+}
+
+void _paintFlag(Canvas canvas, Color flagColor) {
+  canvas.drawRRect(_flagPole, _fill(_white));
+  final flag = _flagPath();
+  canvas.drawPath(flag, _fill(flagColor));
+  canvas.drawPath(flag, _stroke(flagColor, 14));
 }
 
 void _paintMotif(Canvas canvas) {
-  final shield = _shieldPath();
+  final mountain = _mountainPath();
 
-  // Soft drop shadows.
-  canvas.drawPath(shield.shift(const Offset(0, 24)), _fill(_shadow));
-  canvas.drawCircle(_badgeCenter.translate(0, 24), 94, _fill(_shadow));
-
-  // Shield with a lighter left half.
+  // Mountain with a lighter left (sunlit) half.
   canvas.drawPath(
-    shield,
+    mountain,
     Paint()
       ..isAntiAlias = true
       ..shader = ui.Gradient.linear(
-        const Offset(0, 214),
-        const Offset(0, 800),
-        const [_shieldTop, _shieldBottom],
+        const Offset(0, 316),
+        const Offset(0, 1080),
+        const [_mountainTop, _mountainBottom],
       ),
   );
   canvas.save();
-  canvas.clipPath(shield);
+  canvas.clipPath(mountain);
   canvas.drawRect(
-    const Rect.fromLTWH(300, 200, 212, 620),
-    _fill(const Color(0x1FFFFFFF)),
+    const Rect.fromLTWH(0, 0, 512, 1080),
+    _fill(const Color(0x12FFFFFF)), // white at 7 %
   );
   canvas.restore();
 
-  canvas.drawPath(_checkPath(), _stroke(_white, 86));
+  // The trail, one coloured segment per step.
+  final steps = _steps();
+  for (var i = 0; i < steps.length; i++) {
+    final color = i < _stepColors.length ? _stepColors[i] : _lastStep;
+    canvas.drawLine(steps[i].$1, steps[i].$2, _stroke(color, _stepWidth));
+  }
 
-  // Star badge.
-  canvas.drawCircle(_badgeCenter, 94, _fill(_white));
-  canvas.drawCircle(_badgeCenter, 72, _fill(_coral));
-  _paintStar(canvas, _fill(_white));
+  _paintFlag(canvas, _flagGold);
 }
 
 void _paintMonochrome(Canvas canvas) {
   const bounds = Rect.fromLTWH(0, 0, _size, _size);
-  final clear = Paint()
-    ..isAntiAlias = true
-    ..blendMode = BlendMode.clear;
+  _scaleAroundCentre(canvas, _adaptiveScale);
 
-  canvas.saveLayer(bounds, Paint());
-  canvas.drawPath(_shieldPath(), _fill(_white));
-  canvas.drawPath(
-    _checkPath(),
-    _stroke(_white, 86)..blendMode = BlendMode.clear,
-  );
-  canvas.drawCircle(_badgeCenter, 94, clear);
-  canvas.drawCircle(_badgeCenter, 74, _fill(_white));
-  _paintStar(canvas, clear);
+  canvas.saveLayer(bounds.inflate(_size), Paint());
+  canvas.drawPath(_mountainPath(), _fill(_white));
+  // Knock the trail out of the mountain; the last step only half-way.
+  final steps = _steps();
+  for (var i = 0; i < steps.length; i++) {
+    final last = i == steps.length - 1;
+    canvas.drawLine(
+      steps[i].$1,
+      steps[i].$2,
+      _stroke(last ? const Color(0x80000000) : _white, _stepWidth)
+        ..blendMode = BlendMode.dstOut,
+    );
+  }
   canvas.restore();
+
+  _paintFlag(canvas, _white);
 }
 
 Future<void> _render(String name, void Function(Canvas) paint) async {
   final recorder = ui.PictureRecorder();
-  paint(Canvas(recorder));
+  final canvas = Canvas(recorder)
+    ..clipRect(const Rect.fromLTWH(0, 0, _size, _size));
+  paint(canvas);
   final image = await recorder.endRecording().toImage(
     _size.toInt(),
     _size.toInt(),
@@ -162,17 +209,21 @@ void main() {
   testWidgets('render app icon PNGs', (tester) async {
     await tester.runAsync(() async {
       await _render('icon_1024.png', (c) {
-        _paintBackground(c);
-        // Larger motif for the full-square icon (see icon.svg).
-        c
-          ..translate(_size / 2, _size / 2)
-          ..scale(1.2)
-          ..translate(-_size / 2, -_size / 2);
+        _paintSky(c);
+        _paintStars(c);
         _paintMotif(c);
       });
-      await _render('icon_background.png', _paintBackground);
-      await _render('icon_foreground.png', _paintMotif);
+      await _render('icon_background.png', (c) {
+        _paintSky(c);
+        _scaleAroundCentre(c, _adaptiveScale);
+        _paintStars(c);
+      });
+      await _render('icon_foreground.png', (c) {
+        _scaleAroundCentre(c, _adaptiveScale);
+        _paintMotif(c);
+      });
       await _render('icon_monochrome.png', _paintMonochrome);
     });
   });
 }
+
