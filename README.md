@@ -76,9 +76,19 @@ survives a reinstall or a new phone. See [Sync](#sync) and
 - **Time blocks** belong to the project: an optional label (e.g.
   "Editing"), a start and end time, days of the week **or** days of the
   month, an optional start date and an optional end date (none = ongoing).
-- **Goal editor** (`/projects/:id/goals/new`, `/projects/:id/goals/:gid`):
-  title, deadline and status (not started / in progress / done). Once the
-  goal exists, you edit its **plan** (add, edit and remove tasks, each with
+- **New goal wizard** (`/projects/:id/goals/new`): four steps with a 1/4 …
+  4/4 indicator, Back and Next (disabled until the step is valid):
+  1. the goal's title (required; goals have no description field),
+  2. the deadline (required; date picker or "in 1 week / 1 month / 3
+     months"),
+  3. the plan tasks (optional, "Skip"),
+  4. the consistent actions (optional, reorderable).
+  Back keeps what was entered; closing with something entered asks to
+  discard it. Nothing is saved until **Create goal**, which writes the goal
+  (status Not started), its tasks and its actions in one go
+  (`ProjectService.createGoalWithChildren`) and opens the goal's screen.
+- **Goal editor** (`/projects/:id/goals/:gid`): title, deadline and status
+  (not started / in progress / done). You also edit its **plan** (add, edit and remove tasks, each with
   an optional delivery date, and check them off) and its **consistent
   actions**: a simple list of text items ("Post one short a day"), added
   with the field at the bottom, edited in place (tap the text), reordered

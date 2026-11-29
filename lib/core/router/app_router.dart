@@ -15,6 +15,7 @@ import '../../features/profile/profile_screen.dart';
 import '../../features/projects/ui/project_details_screen.dart';
 import '../../features/projects/ui/projects_screen.dart';
 import '../../features/projects/ui/goal_editor_screen.dart';
+import '../../features/projects/ui/new_goal_wizard_screen.dart';
 import '../../features/quest/quest_screen.dart';
 import '../../features/quotes/public_quote_screen.dart';
 import '../../features/quotes/quotes_screen.dart';
@@ -209,7 +210,7 @@ GoRouter createRouter({
                       GoRoute(
                         path: 'goals/new',
                         parentNavigatorKey: rootNavigatorKey,
-                        builder: (_, state) => GoalEditorScreen(
+                        builder: (_, state) => NewGoalWizardScreen(
                           projectId: state.pathParameters['id']!,
                         ),
                       ),

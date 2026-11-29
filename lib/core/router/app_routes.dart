@@ -43,7 +43,7 @@ abstract final class AppRoutes {
   /// Project details: goals, time blocks, work split, sessions.
   static String projectDetails(String id) => '/projects/$id';
 
-  /// Create a goal in project [projectId].
+  /// New-goal wizard in project [projectId] (goal, deadline, plan, actions).
   static String newGoal(String projectId) => '/projects/$projectId/goals/new';
 
   /// Goal editor: title, deadline, status, plan and consistent actions.

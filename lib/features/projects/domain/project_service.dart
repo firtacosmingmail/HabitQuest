@@ -142,6 +142,67 @@ class ProjectService {
     return g;
   }
 
+  /// Creates a goal together with its plan tasks and consistent actions in
+  /// one repository write (the new-goal wizard). Tasks get positions and
+  /// actions sort orders `0…n-1` in the given order. Everything is validated
+  /// before anything is saved; then one `created` event fires per record,
+  /// the goal first. The status is always [GoalStatus.notStarted].
+  Future<Goal> createGoalWithChildren({
+    required String projectId,
+    required String title,
+    required DateTime deadline,
+    List<({String title, DateTime? deliveryDate})> planTasks = const [],
+    List<String> consistentActions = const [],
+  }) async {
+    _project(projectId);
+    final now = _now();
+    final stamp = now.toUtc();
+    final g = Goal(
+      id: _newId(),
+      projectId: projectId,
+      title: _required(title, 'title'),
+      deadline: dateOnly(deadline),
+      createdAt: now,
+      updatedAt: stamp,
+    );
+    final tasks = [
+      for (var i = 0; i < planTasks.length; i++)
+        PlanTask(
+          id: _newId(),
+          goalId: g.id,
+          title: _required(planTasks[i].title, 'title'),
+          deliveryDate: planTasks[i].deliveryDate == null
+              ? null
+              : dateOnly(planTasks[i].deliveryDate!),
+          position: i,
+          createdAt: now,
+          updatedAt: stamp,
+        ),
+    ];
+    final actions = [
+      for (var i = 0; i < consistentActions.length; i++)
+        ConsistentAction(
+          id: _newId(),
+          goalId: g.id,
+          text: _required(consistentActions[i], 'text'),
+          sortOrder: i,
+          createdAt: now,
+          updatedAt: stamp,
+        ),
+    ];
+    await _repository.save(
+      ProjectRecords(goals: [g], planTasks: tasks, consistentActions: actions),
+    );
+    _emit(ProjectChangeType.created, ProjectEntityKind.goal, g);
+    for (final t in tasks) {
+      _emit(ProjectChangeType.created, ProjectEntityKind.planTask, t);
+    }
+    for (final a in actions) {
+      _emit(ProjectChangeType.created, ProjectEntityKind.consistentAction, a);
+    }
+    return g;
+  }
+
   /// Saves an edited goal (title, deadline, status). The deadline does not
   /// affect the project's time blocks.
   Future<Goal> updateGoal(Goal edited) async {

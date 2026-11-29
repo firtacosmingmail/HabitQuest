@@ -12,8 +12,9 @@ import '../models/goal.dart';
 import '../projects_providers.dart';
 import 'widgets/project_widgets.dart';
 
-/// Goal create (`/projects/:id/goals/new`, [goalId] == null) and edit
-/// (`/projects/:id/goals/:gid`): title, deadline and status (manual), the
+/// Goal edit (`/projects/:id/goals/:gid`). New goals use the 4-step
+/// `NewGoalWizardScreen` at `/projects/:id/goals/new`; [goalId] == null
+/// still works as a one-screen create. Fields: title, deadline and status (manual), the
 /// PLAN (tasks with an optional delivery date, checked off by the user) and
 /// the CONSISTENT ACTIONS (text items). Time blocks live on the project.
 ///
@@ -386,27 +387,35 @@ class _PlanTaskTile extends ConsumerWidget {
 /// Result of [showPlanTaskDialog].
 typedef PlanTaskInput = ({String title, DateTime? deliveryDate});
 
-/// Add / edit a plan task: title and optional delivery date.
+/// Add / edit a plan task: title and optional delivery date. Edits a saved
+/// [task], or an unsaved draft given as [initial] (the new-goal wizard).
 Future<PlanTaskInput?> showPlanTaskDialog(
   BuildContext context, {
   PlanTask? task,
+  PlanTaskInput? initial,
 }) => showDialog<PlanTaskInput>(
   context: context,
-  builder: (_) => _PlanTaskDialog(task: task),
+  builder: (_) => _PlanTaskDialog(task: task, initial: initial),
 );
 
 class _PlanTaskDialog extends StatefulWidget {
   final PlanTask? task;
+  final PlanTaskInput? initial;
 
-  const _PlanTaskDialog({this.task});
+  const _PlanTaskDialog({this.task, this.initial});
+
+  bool get isNew => task == null && initial == null;
 
   @override
   State<_PlanTaskDialog> createState() => _PlanTaskDialogState();
 }
 
 class _PlanTaskDialogState extends State<_PlanTaskDialog> {
-  late final _title = TextEditingController(text: widget.task?.title ?? '');
-  late DateTime? _date = widget.task?.deliveryDate;
+  late final _title = TextEditingController(
+    text: widget.task?.title ?? widget.initial?.title ?? '',
+  );
+  late DateTime? _date =
+      widget.task?.deliveryDate ?? widget.initial?.deliveryDate;
   String? _error;
 
   @override
@@ -439,7 +448,7 @@ class _PlanTaskDialogState extends State<_PlanTaskDialog> {
   @override
   Widget build(BuildContext context) {
     return AlertDialog(
-      title: Text(widget.task == null ? 'New task' : 'Edit task'),
+      title: Text(widget.isNew ? 'New task' : 'Edit task'),
       content: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
@@ -481,7 +490,7 @@ class _PlanTaskDialogState extends State<_PlanTaskDialog> {
         FilledButton(
           key: const ValueKey('plan-task-save'),
           onPressed: _submit,
-          child: Text(widget.task == null ? 'Add' : 'Save'),
+          child: Text(widget.isNew ? 'Add' : 'Save'),
         ),
       ],
     );
@@ -586,6 +595,8 @@ class _ConsistentActionsSectionState
           padding: EdgeInsets.zero,
           // onReorder's `newIndex` counts the dragged item's old slot, so
           // shift it down when moving an item later in the list.
+          // Deprecated on newer SDKs, but release CI pins Flutter 3.38.10.
+          // ignore: deprecated_member_use
           onReorder: (from, to) =>
               _reorder(actions, from, from < to ? to - 1 : to),
           proxyDecorator: (child, _, animation) => AnimatedBuilder(

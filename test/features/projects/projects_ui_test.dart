@@ -9,6 +9,7 @@ import 'package:habit_quest/features/projects/models/plan_task.dart';
 import 'package:habit_quest/features/projects/models/time_block.dart';
 import 'package:habit_quest/features/projects/projects_providers.dart';
 import 'package:habit_quest/features/projects/ui/goal_editor_screen.dart';
+import 'package:habit_quest/features/projects/ui/new_goal_wizard_screen.dart';
 import 'package:habit_quest/features/projects/ui/project_details_screen.dart';
 import 'package:habit_quest/features/projects/ui/projects_screen.dart';
 import 'package:habit_quest/features/projects/ui/time_block_form_sheet.dart';
@@ -266,31 +267,41 @@ void main() {
   });
 
   group('goal editor', () {
-    testWidgets('creates a goal, then edits plan and status', (tester) async {
+    testWidgets('edits plan and status of a goal made with the wizard', (
+      tester,
+    ) async {
       final c = await pumpApp(tester, initialLocation: '/projects/p1');
       final service = c.read(projectServiceProvider);
       await tester.tap(key('new-goal-fab'));
       await tester.pumpAndSettle();
-      expect(
-        tester.widget<GoalEditorScreen>(find.byType(GoalEditorScreen)).goalId,
-        isNull,
-      );
+      expect(find.byType(NewGoalWizardScreen), findsOneWidget);
 
-      await tester.enterText(key('goal-title'), 'Launch shop');
-      await tester.tap(key('status-inProgress'));
+      await tester.enterText(key('wizard-title'), 'Launch shop');
       await tester.pumpAndSettle();
-      await tester.tap(key('save-goal'));
+      await tester.tap(key('wizard-next'));
+      await tester.pumpAndSettle();
+      await tester.tap(key('wizard-deadline-1m'));
+      await tester.pumpAndSettle();
+      await tester.tap(key('wizard-next'));
+      await tester.pumpAndSettle();
+      await tester.tap(key('wizard-next')); // Skip the plan.
+      await tester.pumpAndSettle();
+      await tester.tap(key('wizard-finish'));
       await tester.pumpAndSettle();
 
       final t = service.data
           .goalsOf('p1')
           .singleWhere((t) => t.title == 'Launch shop');
-      expect(t.status, GoalStatus.inProgress);
-      expect(t.deadline, DateTime(2026, 12, 18)); // default: today + 30
+      expect(t.status, GoalStatus.notStarted);
+      expect(t.deadline, DateTime(2026, 12, 18)); // in 1 month
       final editor = tester.widget<GoalEditorScreen>(
         find.byType(GoalEditorScreen),
       );
       expect(editor.goalId, t.id);
+      await tester.tap(key('status-inProgress'));
+      await tester.pumpAndSettle();
+      await tapVisible(tester, key('save-goal'));
+      expect(service.data.goal(t.id)!.status, GoalStatus.inProgress);
 
       // Plan: add a task, check it off, remove it.
       await tapVisible(tester, key('add-plan-task'));
@@ -534,13 +545,24 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(key('new-goal-fab'));
       await tester.pumpAndSettle();
-      await tester.enterText(key('goal-title'), 'Podcast');
-      await tester.tap(key('save-goal'));
+      await tester.enterText(key('wizard-title'), 'Podcast');
       await tester.pumpAndSettle();
-      await tapVisible(tester, key('add-plan-task'));
+      await tester.tap(key('wizard-next'));
+      await tester.pumpAndSettle();
+      await tester.tap(key('wizard-deadline-1w'));
+      await tester.pumpAndSettle();
+      await tester.tap(key('wizard-next'));
+      await tester.pumpAndSettle();
+      await tester.tap(key('wizard-add-task'));
+      await tester.pumpAndSettle();
       await tester.enterText(key('plan-task-title'), 'Mic');
       await tester.tap(key('plan-task-save'));
       await tester.pumpAndSettle();
+      await tester.tap(key('wizard-next'));
+      await tester.pumpAndSettle();
+      await tester.tap(key('wizard-finish'));
+      await tester.pumpAndSettle();
+      expect(find.byType(GoalEditorScreen), findsOneWidget);
 
       await tester.pageBack();
       await tester.pumpAndSettle();
@@ -558,11 +580,10 @@ void main() {
       final c = await pumpApp(tester);
       c.read(routerProvider).push('/projects/p1/goals/new');
       await tester.pumpAndSettle();
-      final created = tester.widget<GoalEditorScreen>(
-        find.byType(GoalEditorScreen),
+      final created = tester.widget<NewGoalWizardScreen>(
+        find.byType(NewGoalWizardScreen),
       );
       expect(created.projectId, 'p1');
-      expect(created.goalId, isNull);
 
       c.read(routerProvider).push('/projects/p1/goals/t1');
       await tester.pumpAndSettle();
