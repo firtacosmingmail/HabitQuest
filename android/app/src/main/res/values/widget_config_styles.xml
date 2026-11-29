@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Work split widget configuration screen (WorkSplitConfigActivity), light. -->
+<resources>
+    <style name="WorkSplitConfigTheme" parent="@android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/widget_background</item>
+        <item name="android:statusBarColor">@color/widget_background</item>
+        <item name="android:colorAccent">@color/widget_primary</item>
+    </style>
+</resources>

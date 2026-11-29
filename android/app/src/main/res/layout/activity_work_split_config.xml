@@ -1,0 +1,59 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Work split widget configuration (WorkSplitConfigActivity): pick a display. -->
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@color/widget_background"
+    android:fitsSystemWindows="true">
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:padding="24dp">
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="@string/widget_worksplit_config_title"
+            android:textColor="@color/widget_primary"
+            android:textSize="22sp"
+            android:textStyle="bold" />
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="6dp"
+            android:layout_marginBottom="12dp"
+            android:text="@string/widget_worksplit_config_subtitle"
+            android:textColor="@color/widget_secondary_text"
+            android:textSize="14sp" />
+
+        <LinearLayout
+            android:id="@+id/work_split_option_today"
+            style="@style/WorkSplitConfigOption">
+            <LinearLayout style="@style/WorkSplitConfigOptionText">
+                <TextView style="@style/WorkSplitConfigOptionTitle" android:text="@string/widget_worksplit_today" />
+                <TextView style="@style/WorkSplitConfigOptionBody" android:text="@string/widget_worksplit_config_today" />
+            </LinearLayout>
+            <TextView android:id="@+id/work_split_check_today" style="@style/WorkSplitConfigCheck" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:id="@+id/work_split_option_week"
+            style="@style/WorkSplitConfigOption">
+            <LinearLayout style="@style/WorkSplitConfigOptionText">
+                <TextView style="@style/WorkSplitConfigOptionTitle" android:text="@string/widget_worksplit_week" />
+                <TextView style="@style/WorkSplitConfigOptionBody" android:text="@string/widget_worksplit_config_week" />
+            </LinearLayout>
+            <TextView android:id="@+id/work_split_check_week" style="@style/WorkSplitConfigCheck" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:id="@+id/work_split_option_month"
+            style="@style/WorkSplitConfigOption">
+            <LinearLayout style="@style/WorkSplitConfigOptionText">
+                <TextView style="@style/WorkSplitConfigOptionTitle" android:text="@string/widget_worksplit_month" />
+                <TextView style="@style/WorkSplitConfigOptionBody" android:text="@string/widget_worksplit_config_month" />
+            </LinearLayout>
+            <TextView android:id="@+id/work_split_check_month" style="@style/WorkSplitConfigCheck" />
+        </LinearLayout>
+    </LinearLayout>
+</ScrollView>

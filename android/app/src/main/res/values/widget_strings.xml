@@ -14,6 +14,29 @@
     <string name="widget_quote_description">A new uplifting quote every day.</string>
     <string name="widget_quote_title">Quote of the day</string>
     <string name="widget_quote_empty">Today\'s quote appears here.</string>
+    <!-- Work split widget -->
+    <string name="widget_worksplit_label">Work split</string>
+    <string name="widget_worksplit_description">Your project time blocks and deadlines: today, this week or this month.</string>
+    <string name="widget_worksplit_today">Today</string>
+    <string name="widget_worksplit_week">Week</string>
+    <string name="widget_worksplit_month">Month</string>
+    <string name="widget_worksplit_today_short">D</string>
+    <string name="widget_worksplit_week_short">W</string>
+    <string name="widget_worksplit_month_short">M</string>
+    <string name="widget_worksplit_show">Show %1$s</string>
+    <string name="widget_worksplit_empty_today">No time blocks today</string>
+    <string name="widget_worksplit_empty_week">No time blocks this week</string>
+    <string name="widget_worksplit_signed_out">Sign in to see your work split.</string>
+    <string name="widget_worksplit_stale">Open Perseveo to update your schedule.</string>
+    <string name="widget_worksplit_more">+%1$d more</string>
+    <string name="widget_worksplit_more_deadlines">+%1$d more deadlines</string>
+    <string name="widget_worksplit_attended">attended</string>
+    <string name="widget_worksplit_deadline">Deadline: %1$s</string>
+    <string name="widget_worksplit_config_title">Work split widget</string>
+    <string name="widget_worksplit_config_subtitle">Choose what this widget shows. You can switch later with D · W · M in its header.</string>
+    <string name="widget_worksplit_config_today">Today\'s time blocks as a list, with deadlines. Works from 2×2.</string>
+    <string name="widget_worksplit_config_week">Seven day columns with blocks placed by time. Best from 4×2.</string>
+    <string name="widget_worksplit_config_month">A month grid with coloured dots per day. Best from 4×3.</string>
     <!-- Shared -->
     <string name="widget_open_app">Open Perseveo</string>
 </resources>
