@@ -24,12 +24,19 @@ class WidgetBridgeBootstrap extends ConsumerStatefulWidget {
 class _WidgetBridgeBootstrapState extends ConsumerState<WidgetBridgeBootstrap> {
   AppLifecycleListener? _lifecycle;
   void Function()? _stopSignals;
+  ProviderSubscription<WidgetBridge?>? _bridgeSub;
 
   @override
   void initState() {
     super.initState();
     if (kIsWeb) return;
-    final bridge = ref.read(widgetBridgeProvider);
+    // Listen (not read): a provider nobody listens to is paused by
+    // Riverpod 3, and so are its own `ref.listen`s, e.g. the projects data
+    // stream that only the Projects / Calendar screens watch. Without this
+    // the work split snapshot is never written while those screens are
+    // closed.
+    _bridgeSub = ref.listenManual(widgetBridgeProvider, (_, _) {});
+    final bridge = _bridgeSub!.read();
     if (bridge == null) return;
     unawaited(initPlatformWidgets().then((_) => bridge.start()));
     _stopSignals = listenForWidgetSignals(
@@ -43,6 +50,7 @@ class _WidgetBridgeBootstrapState extends ConsumerState<WidgetBridgeBootstrap> {
   void dispose() {
     _lifecycle?.dispose();
     _stopSignals?.call();
+    _bridgeSub?.close();
     super.dispose();
   }
 
