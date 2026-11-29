@@ -37,6 +37,19 @@ abstract final class AppRoutes {
   /// Email confirmation deep link (`perseveo://auth-callback?...`).
   static const authCallback = '/auth-callback';
 
+  /// Query parameter of [calendar]: `workSplit` opens the Work split view.
+  static const calendarViewParam = 'view';
+  static const calendarViewWorkSplit = 'workSplit';
+
+  /// Query parameter of [calendar]: the day (`yyyy-MM-dd`) to open on.
+  static const calendarDateParam = 'date';
+
+  /// The Calendar tab on the Work split view, on the week of [date]
+  /// (`yyyy-MM-dd`; today when `null`).
+  static String calendarWorkSplit([String? date]) =>
+      '$calendar?$calendarViewParam=$calendarViewWorkSplit'
+      '${date == null ? '' : '&$calendarDateParam=$date'}';
+
   static String habitDetails(String id) => '/habits/$id';
   static String editHabit(String id) => '/habits/$id/edit';
 

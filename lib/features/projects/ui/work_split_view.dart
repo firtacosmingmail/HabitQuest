@@ -143,7 +143,16 @@ class WorkSplitView extends ConsumerStatefulWidget {
   /// The grid's fitted height when the view sizes itself (see above).
   final double? gridHeight;
 
-  const WorkSplitView({super.key, this.projectId, this.gridHeight});
+  /// The view opens on the week of this day (default: today). Used by the
+  /// Work split widget's deep link.
+  final DateTime? initialDate;
+
+  const WorkSplitView({
+    super.key,
+    this.projectId,
+    this.gridHeight,
+    this.initialDate,
+  });
 
   @override
   ConsumerState<WorkSplitView> createState() => _WorkSplitViewState();
@@ -163,7 +172,9 @@ class _WorkSplitViewState extends ConsumerState<WorkSplitView> {
   @override
   void initState() {
     super.initState();
-    _weekStart = startOfIsoWeek(ref.read(todayProvider));
+    _weekStart = startOfIsoWeek(
+      widget.initialDate ?? ref.read(todayProvider),
+    );
   }
 
   void _setWeek(DateTime weekStart) => setState(() {

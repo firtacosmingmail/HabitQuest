@@ -25,8 +25,19 @@ enum CalendarMode { month, workSplit }
 ///   plan-task delivery markers, with the selected day's due habits and
 ///   tasks listed below;
 /// * Work split: the [WorkSplitView] week of every project's time blocks.
+///
+/// [initialMode] and [initialDate] come from the route
+/// (`/calendar?view=workSplit&date=yyyy-MM-dd`, the Work split widget's
+/// deep link): the view to open and the day whose week / month to show.
 class CalendarScreen extends ConsumerStatefulWidget {
-  const CalendarScreen({super.key});
+  final CalendarMode initialMode;
+  final DateTime? initialDate;
+
+  const CalendarScreen({
+    super.key,
+    this.initialMode = CalendarMode.month,
+    this.initialDate,
+  });
 
   @override
   ConsumerState<CalendarScreen> createState() => _CalendarScreenState();
@@ -35,16 +46,17 @@ class CalendarScreen extends ConsumerStatefulWidget {
 class _CalendarScreenState extends ConsumerState<CalendarScreen> {
   late DateTime _month;
   late DateTime _selected;
-  CalendarMode _mode = CalendarMode.month;
+  late CalendarMode _mode = widget.initialMode;
 
   static const _weekdays = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 
   @override
   void initState() {
     super.initState();
-    final today = ref.read(todayProvider);
-    _month = startOfMonth(today);
-    _selected = today;
+    final DateTime today = ref.read(todayProvider);
+    final day = widget.initialDate ?? today;
+    _month = startOfMonth(day);
+    _selected = day;
   }
 
   void _changeMonth(int delta) {
@@ -136,11 +148,12 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
                   ),
                 ),
                 if (workSplit)
-                  const Expanded(
+                  Expanded(
                     child: Padding(
-                      padding: EdgeInsets.symmetric(horizontal: 4),
+                      padding: const EdgeInsets.symmetric(horizontal: 4),
                       child: WorkSplitView(
-                        key: ValueKey('calendar-work-split'),
+                        key: const ValueKey('calendar-work-split'),
+                        initialDate: widget.initialDate,
                       ),
                     ),
                   )
