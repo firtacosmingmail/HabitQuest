@@ -595,6 +595,8 @@ class _ConsistentActionsSectionState
           padding: EdgeInsets.zero,
           // onReorder's `newIndex` counts the dragged item's old slot, so
           // shift it down when moving an item later in the list.
+          // Deprecated on newer SDKs, but release CI pins Flutter 3.38.10.
+          // ignore: deprecated_member_use
           onReorder: (from, to) =>
               _reorder(actions, from, from < to ? to - 1 : to),
           proxyDecorator: (child, _, animation) => AnimatedBuilder(

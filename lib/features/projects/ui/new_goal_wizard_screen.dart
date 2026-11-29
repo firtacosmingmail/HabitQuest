@@ -226,7 +226,7 @@ class _NewGoalWizardScreenState extends ConsumerState<NewGoalWizardScreen> {
   }
 
   void _reorderAction(int from, int to) {
-    // `to` is already adjusted for the removed item (onReorderItem).
+    // `to` is the index after `from` has been removed (adjusted by the caller).
     if (from == to) return;
     setState(() => _actions.insert(to, _actions.removeAt(from)));
   }
@@ -495,7 +495,13 @@ class _NewGoalWizardScreenState extends ConsumerState<NewGoalWizardScreen> {
           physics: const NeverScrollableScrollPhysics(),
           buildDefaultDragHandles: false,
           padding: EdgeInsets.zero,
-          onReorderItem: _reorderAction,
+          // onReorder, not onReorderItem: release CI pins Flutter 3.38.10,
+          // which has no onReorderItem (see goal_editor_screen.dart, #20).
+          // onReorder's `newIndex` counts the dragged item's old slot, so
+          // shift it down when moving an item later in the list.
+          // ignore: deprecated_member_use
+          onReorder: (from, to) =>
+              _reorderAction(from, from < to ? to - 1 : to),
           proxyDecorator: (child, _, animation) => AnimatedBuilder(
             animation: animation,
             builder: (context, child) => Material(
