@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Work split widget (Jetpack Glance, widgets/WorkSplitWidget.kt). Today works
+     from 2x2, Week from 4x2, Month from 4x3 (smaller sizes render condensed).
+     The configuration screen picks the display when the widget is placed and
+     again from "Reconfigure" on Android 12+; the header's D · W · M toggle
+     switches it on every version. updatePeriodMillis is only a safety net:
+     the app pushes updates and MidnightRefresh re-renders at local midnight. -->
+<appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+    android:description="@string/widget_worksplit_description"
+    android:initialLayout="@layout/glance_default_loading_layout"
+    android:configure="ro.csm.perseveo.widgets.WorkSplitConfigActivity"
+    android:widgetFeatures="reconfigurable"
+    android:minWidth="250dp"
+    android:minHeight="110dp"
+    android:minResizeWidth="110dp"
+    android:minResizeHeight="110dp"
+    android:maxResizeWidth="530dp"
+    android:maxResizeHeight="530dp"
+    android:targetCellWidth="4"
+    android:targetCellHeight="2"
+    android:previewImage="@drawable/widget_work_split_preview_image"
+    android:previewLayout="@layout/widget_work_split_preview"
+    android:resizeMode="horizontal|vertical"
+    android:updatePeriodMillis="21600000"
+    android:widgetCategory="home_screen" />

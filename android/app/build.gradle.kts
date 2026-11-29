@@ -172,4 +172,8 @@ dependencies {
     // `implementation` dependency, so it is not on our compile classpath) for
     // its background callback. Keep it at home_widget's version.
     implementation("androidx.work:work-runtime-ktx:2.11.2")
+    // JVM unit tests of the widget parsing helpers (src/test, `./gradlew :app:testDebugUnitTest`).
+    // org.json: android.jar only has stubs of it on the unit-test classpath.
+    testImplementation("junit:junit:4.13.2")
+    testImplementation("org.json:json:20240303")
 }

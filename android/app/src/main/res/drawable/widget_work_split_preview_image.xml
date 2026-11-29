@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Static gallery preview of the Work split widget (Week) for Android < 12 (previewImage). -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="250dp" android:height="180dp" android:viewportWidth="250" android:viewportHeight="180">
+    <path android:fillColor="@color/widget_background" android:pathData="M20,0h210a20,20 0,0 1,20 20v140a20,20 0,0 1,-20 20h-210a20,20 0,0 1,-20 -20v-140a20,20 0,0 1,20 -20z"/>
+    <path android:fillColor="@color/widget_primary" android:pathData="M12,12h80v10h-80z"/>
+    <path android:fillColor="@color/widget_primary" android:pathData="M198,10h18v14h-18z"/>
+    <path android:fillColor="@color/widget_secondary_text" android:pathData="M180,14h8v6h-8zM224,14h8v6h-8z"/>
+    <path android:fillColor="@color/widget_secondary_text" android:pathData="M24.1,36h8v8h-8z"/>
+    <path android:fillColor="#FF2EC4B6" android:pathData="M15.0,52.0h26.3v11.6h-26.3z"/>
+    <path android:fillColor="#FF7C4DFF" android:pathData="M15.0,75.2h26.3v34.8h-26.3z"/>
+    <path android:fillColor="@color/widget_secondary_text" android:pathData="M56.4,36h8v8h-8z"/>
+    <path android:fillColor="#FF7C4DFF" android:pathData="M47.3,75.2h26.3v34.8h-26.3z"/>
+    <path android:fillColor="#FFFF8C42" android:pathData="M47.3,133.2h26.3v23.2h-26.3z"/>
+    <path android:fillColor="@color/widget_surface" android:pathData="M77.6,30h30.3v142h-30.3z"/>
+    <path android:fillColor="@color/widget_secondary_text" android:pathData="M88.7,36h8v8h-8z"/>
+    <path android:fillColor="#FF2EC4B6" android:pathData="M79.6,52.0h26.3v11.6h-26.3z"/>
+    <path android:fillColor="#FF7C4DFF" android:pathData="M79.6,75.2h26.3v34.8h-26.3z"/>
+    <path android:fillColor="@color/widget_secondary_text" android:pathData="M121.0,36h8v8h-8z"/>
+    <path android:fillColor="#FF7C4DFF" android:pathData="M111.9,75.2h26.3v34.8h-26.3z"/>
+    <path android:fillColor="#FFFF8C42" android:pathData="M111.9,133.2h26.3v23.2h-26.3z"/>
+    <path android:fillColor="@color/widget_secondary_text" android:pathData="M153.3,36h8v8h-8z"/>
+    <path android:fillColor="#FF2EC4B6" android:pathData="M144.1,52.0h26.3v11.6h-26.3z"/>
+    <path android:fillColor="#FF7C4DFF" android:pathData="M144.1,75.2h26.3v34.8h-26.3z"/>
+    <path android:fillColor="@color/widget_secondary_text" android:pathData="M185.6,36h8v8h-8z"/>
+    <path android:fillColor="#FF7C4DFF" android:pathData="M176.4,86.8h26.3v23.2h-26.3z"/>
+    <path android:fillColor="@color/widget_secondary_text" android:pathData="M217.9,36h8v8h-8z"/>
+</vector>
