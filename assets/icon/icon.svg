@@ -1,49 +1,29 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!--
-  Perseveo app icon — master artwork (1024 x 1024).
-  A grape quest shield with a bold white check mark and a coral star badge
-  (XP / streak), on a warm sunshine-to-tangerine gradient.
+  Perseveo app icon "Peak Ring" - master artwork (1024 x 1024).
+  A step-by-step trail climbs a mountain to a gold summit flag. Each trail
+  segment is one step of the program, coloured like the step ring
+  (mint, sky, lavender, bubblegum); the last step is still faded - the
+  summit is earned. Night-sky background from the dark theme.
   Palette: lib/core/theme/app_colors.dart.
-  The motif stays inside the central 66% circle (radius ~338 px) so Android
-  adaptive masks and iOS rounded corners never clip it.
-  Layers for the launcher icons: icon_background.svg, icon_foreground.svg,
-  icon_monochrome.svg (same geometry).
+  Launcher layers: icon_background.svg, icon_foreground.svg,
+  icon_monochrome.svg use the same geometry scaled to 2/3 around the centre,
+  so the Android adaptive icon (66% visible) matches this full-square icon.
+  PNGs: flutter test tool/render_app_icon.dart (keep the numbers in sync).
 -->
 <svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
-  <defs>
-    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0" stop-color="#FFD45C"/>
-      <stop offset="0.55" stop-color="#FFAA3F"/>
-      <stop offset="1" stop-color="#FF7F45"/>
-    </linearGradient>
-    <linearGradient id="shield" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="#8A5FFF"/>
-      <stop offset="1" stop-color="#6A3BF0"/>
-    </linearGradient>
-    <path id="shieldPath" d="M300 300 Q300 272 328 270 C400 264 462 246 512 214 C562 246 624 264 696 270 Q724 272 724 300 L724 480 C724 630 630 730 512 800 C394 730 300 630 300 480 Z"/>
-    <clipPath id="shieldClip"><use href="#shieldPath"/></clipPath>
-  </defs>
-
-  <rect width="1024" height="1024" fill="url(#bg)"/>
-
-  <!-- Motif scaled 1.2x around the centre for the full-square icon (iOS only
-       rounds the corners; web maskable keeps an 80% safe zone). The adaptive
-       foreground layer uses the unscaled motif. -->
-  <g transform="translate(512 512) scale(1.2) translate(-512 -512)">
-  <!-- soft drop shadows -->
-  <use href="#shieldPath" transform="translate(0 24)" fill="#B8441A" fill-opacity="0.28"/>
-  <circle cx="680" cy="692" r="94" fill="#B8441A" fill-opacity="0.28"/>
-
-  <!-- shield with a lighter left half (heraldic split) -->
-  <use href="#shieldPath" fill="url(#shield)"/>
-  <rect x="300" y="200" width="212" height="620" fill="#FFFFFF" fill-opacity="0.12" clip-path="url(#shieldClip)"/>
-
-  <!-- check mark -->
-  <path d="M404 494 L484 574 L628 420" fill="none" stroke="#FFFFFF" stroke-width="86" stroke-linecap="round" stroke-linejoin="round"/>
-
-  <!-- star badge -->
-  <circle cx="680" cy="668" r="94" fill="#FFFFFF"/>
-  <circle cx="680" cy="668" r="72" fill="#FF6B6B"/>
-  <path transform="translate(680 670) scale(1.15) translate(-680 -668)" d="M680 620 L692.9 650.2 L725.7 653.2 L700.9 674.8 L708.2 706.8 L680 690 L651.8 706.8 L659.1 674.8 L634.3 653.2 L667.1 650.2 Z" fill="#FFFFFF" stroke="#FFFFFF" stroke-width="10" stroke-linejoin="round"/>
-  </g>
+<defs><linearGradient id="bg" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="0" y2="1024"><stop offset="0" stop-color="#2A2357"/><stop offset="1" stop-color="#17142B"/></linearGradient><linearGradient id="m" gradientUnits="userSpaceOnUse" x1="0" y1="316" x2="0" y2="1080"><stop offset="0" stop-color="#6A55E0"/><stop offset="1" stop-color="#332A7A"/></linearGradient><clipPath id="mc"><path d="M20 1080 L478 368 Q512 316 546 368 L1004 1080 Z"/></clipPath></defs>
+<rect width="1024" height="1024" fill="url(#bg)"/>
+<g fill="#FFFFFF"><circle cx="220" cy="270" r="8" fill-opacity="0.55"/><circle cx="330" cy="180" r="6" fill-opacity="0.4"/><circle cx="800" cy="250" r="7" fill-opacity="0.5"/><circle cx="870" cy="400" r="5" fill-opacity="0.35"/><circle cx="160" cy="430" r="5" fill-opacity="0.35"/></g>
+<g>
+  <path d="M20 1080 L478 368 Q512 316 546 368 L1004 1080 Z" fill="url(#m)"/>
+  <rect x="0" y="0" width="512" height="1080" fill="#FFFFFF" fill-opacity="0.07" clip-path="url(#mc)"/>
+  <path d="M525.0 980.6 L325.0 869.4" stroke="#2EC4B6" stroke-opacity="1" stroke-width="62" stroke-linecap="round"/>
+  <path d="M327.7 836.7 L662.3 718.3" stroke="#4CC9F0" stroke-opacity="1" stroke-width="62" stroke-linecap="round"/>
+  <path d="M662.9 690.0 L452.1 605.0" stroke="#A57BFF" stroke-opacity="1" stroke-width="62" stroke-linecap="round"/>
+  <path d="M449.2 569.3 L545.8 510.7" stroke="#F15BB5" stroke-opacity="1" stroke-width="62" stroke-linecap="round"/>
+  <path d="M554.1 459.5 L537.9 440.5" stroke="#FFFFFF" stroke-opacity="0.3" stroke-width="62" stroke-linecap="round"/>
+  <rect x="501" y="186" width="22" height="170" rx="11" fill="#FFFFFF"/>
+  <path d="M518 194 L636 234 Q650 240 636 248 L518 292 Z" fill="#FFC93C" stroke="#FFC93C" stroke-width="14" stroke-linejoin="round"/>
+</g>
 </svg>
