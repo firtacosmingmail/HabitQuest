@@ -22,6 +22,8 @@
 		A7C0DE000000000005150011 /* WidgetStyle.swift in Sources */ = {isa = PBXBuildFile; fileRef = A7C0DE000000000005150003 /* WidgetStyle.swift */; };
 		A7C0DE000000000005150012 /* TodayHabitsWidget.swift in Sources */ = {isa = PBXBuildFile; fileRef = A7C0DE000000000005150004 /* TodayHabitsWidget.swift */; };
 		A7C0DE000000000005150013 /* DailyQuoteWidget.swift in Sources */ = {isa = PBXBuildFile; fileRef = A7C0DE000000000005150005 /* DailyQuoteWidget.swift */; };
+		A7C0DE000000000005150103 /* WorkSplitSnapshot.swift in Sources */ = {isa = PBXBuildFile; fileRef = A7C0DE000000000005150101 /* WorkSplitSnapshot.swift */; };
+		A7C0DE000000000005150104 /* WorkSplitWidget.swift in Sources */ = {isa = PBXBuildFile; fileRef = A7C0DE000000000005150102 /* WorkSplitWidget.swift */; };
 		A7C0DE000000000005150014 /* HabitToggleIntent.swift in Sources */ = {isa = PBXBuildFile; fileRef = A7C0DE000000000005150006 /* HabitToggleIntent.swift */; };
 		A7C0DE000000000005150015 /* HabitToggleIntent.swift in Sources */ = {isa = PBXBuildFile; fileRef = A7C0DE000000000005150006 /* HabitToggleIntent.swift */; };
 		A7C0DE000000000005150016 /* WidgetKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = A7C0DE00000000000515000D /* WidgetKit.framework */; };
@@ -104,6 +106,8 @@
 		A7C0DE000000000005150003 /* WidgetStyle.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WidgetStyle.swift; sourceTree = "<group>"; };
 		A7C0DE000000000005150004 /* TodayHabitsWidget.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TodayHabitsWidget.swift; sourceTree = "<group>"; };
 		A7C0DE000000000005150005 /* DailyQuoteWidget.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DailyQuoteWidget.swift; sourceTree = "<group>"; };
+		A7C0DE000000000005150101 /* WorkSplitSnapshot.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorkSplitSnapshot.swift; sourceTree = "<group>"; };
+		A7C0DE000000000005150102 /* WorkSplitWidget.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorkSplitWidget.swift; sourceTree = "<group>"; };
 		A7C0DE000000000005150006 /* HabitToggleIntent.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HabitToggleIntent.swift; sourceTree = "<group>"; };
 		A7C0DE000000000005150007 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		A7C0DE000000000005150008 /* HabitQuestWidgets.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = HabitQuestWidgets.entitlements; sourceTree = "<group>"; };
@@ -244,6 +248,8 @@
 				A7C0DE000000000005150003 /* WidgetStyle.swift */,
 				A7C0DE000000000005150004 /* TodayHabitsWidget.swift */,
 				A7C0DE000000000005150005 /* DailyQuoteWidget.swift */,
+				A7C0DE000000000005150101 /* WorkSplitSnapshot.swift */,
+				A7C0DE000000000005150102 /* WorkSplitWidget.swift */,
 				A7C0DE000000000005150007 /* Info.plist */,
 				A7C0DE000000000005150008 /* HabitQuestWidgets.entitlements */,
 				A7C0DE00000000000515001A /* Config */,
@@ -566,6 +572,8 @@
 				A7C0DE000000000005150012 /* TodayHabitsWidget.swift in Sources */,
 				A7C0DE000000000005150013 /* DailyQuoteWidget.swift in Sources */,
 				A7C0DE000000000005150014 /* HabitToggleIntent.swift in Sources */,
+				A7C0DE000000000005150103 /* WorkSplitSnapshot.swift in Sources */,
+				A7C0DE000000000005150104 /* WorkSplitWidget.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
