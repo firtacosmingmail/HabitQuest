@@ -154,6 +154,87 @@ void main() {
   });
 
   group('goals', () {
+    test('createGoalWithChildren writes the goal, tasks and actions in '
+        'one save, then one event each (goal first)', () async {
+      final p = await service.createProject(name: 'Content business');
+      await flush();
+      events.clear();
+      final spy = _CountingRepository(
+        ProjectRecords(projects: service.data.projects),
+      );
+      final saves = spy.saves;
+      final s2 = ProjectService(
+        spy,
+        now: () => now,
+        idGenerator: () => 'w${++ids}',
+      );
+      final seen = <ProjectChangeEvent>[];
+      s2.changes.listen(seen.add);
+
+      final g = await s2.createGoalWithChildren(
+        projectId: p.id,
+        title: '  5 videos ',
+        deadline: DateTime(2026, 11, 30, 15),
+        planTasks: [
+          (title: '5 scripts', deliveryDate: d(2026, 11, 20)),
+          (title: ' 5 edits ', deliveryDate: null),
+        ],
+        consistentActions: ['Post one short a day', 'Reply to fans'],
+      );
+      await flush();
+
+      expect(saves, hasLength(1));
+      expect(g.title, '5 videos');
+      expect(g.deadline, d(2026, 11, 30));
+      expect(g.status, GoalStatus.notStarted);
+      final tasks = s2.data.planTasksOf(g.id);
+      expect(tasks.map((t) => (t.title, t.position, t.deliveryDate)), [
+        ('5 scripts', 0, d(2026, 11, 20)),
+        ('5 edits', 1, null),
+      ]);
+      expect(tasks.every((t) => !t.done), isTrue);
+      final actions = s2.data.consistentActionsOf(g.id);
+      expect(actions.map((a) => (a.text, a.sortOrder)), [
+        ('Post one short a day', 0),
+        ('Reply to fans', 1),
+      ]);
+      expect(seen.map((e) => (e.type, e.kind)), [
+        (ProjectChangeType.created, ProjectEntityKind.goal),
+        (ProjectChangeType.created, ProjectEntityKind.planTask),
+        (ProjectChangeType.created, ProjectEntityKind.planTask),
+        (ProjectChangeType.created, ProjectEntityKind.consistentAction),
+        (ProjectChangeType.created, ProjectEntityKind.consistentAction),
+      ]);
+      await s2.dispose();
+    });
+
+    test('createGoalWithChildren saves nothing when a child is invalid',
+        () async {
+      final p = await service.createProject(name: 'P');
+      await flush();
+      events.clear();
+      expect(
+        () => service.createGoalWithChildren(
+          projectId: p.id,
+          title: 'Goal',
+          deadline: d(2026, 12, 1),
+          consistentActions: ['ok', '  '],
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => service.createGoalWithChildren(
+          projectId: 'nope',
+          title: 'Goal',
+          deadline: d(2026, 12, 1),
+        ),
+        throwsStateError,
+      );
+      await flush();
+      expect(service.data.goalsOf(p.id), isEmpty);
+      expect(events, isEmpty);
+    });
+
     test('needs a live project; status is manual and kept', () async {
       expect(
         () => service.createGoal(
@@ -896,4 +977,17 @@ void main() {
       ]);
     });
   });
+}
+
+/// Records every [save] (to check the wizard's create is one write).
+class _CountingRepository extends InMemoryProjectRepository {
+  _CountingRepository(ProjectRecords seed) : super(seed: seed);
+
+  final saves = <ProjectRecords>[];
+
+  @override
+  Future<void> save(ProjectRecords records) {
+    saves.add(records);
+    return super.save(records);
+  }
 }

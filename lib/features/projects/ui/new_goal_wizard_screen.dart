@@ -751,32 +751,53 @@ class _BottomBar extends StatelessWidget {
       child: Row(
         children: [
           if (step > 0)
-            OutlinedButton.icon(
-              key: const ValueKey('wizard-back'),
-              onPressed: saving ? null : onBack,
-              icon: const Icon(Icons.arrow_back_rounded),
-              label: const Text('Back'),
+            Flexible(
+              child: OutlinedButton.icon(
+                key: const ValueKey('wizard-back'),
+                onPressed: saving ? null : onBack,
+                icon: const Icon(Icons.arrow_back_rounded),
+                label: const Text(
+                  'Back',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
             ),
+          const SizedBox(width: 12),
           const Spacer(),
           if (isLast)
-            FilledButton.icon(
-              key: const ValueKey('wizard-finish'),
-              onPressed: canGoNext ? onNext : null,
-              icon: saving
-                  ? const SizedBox.square(
-                      dimension: 18,
-                      child: CircularProgressIndicator(strokeWidth: 2),
-                    )
-                  : const Icon(Icons.check_rounded),
-              label: const Text('Create goal'),
+            Flexible(
+              flex: 2,
+              child: FilledButton.icon(
+                key: const ValueKey('wizard-finish'),
+                onPressed: canGoNext ? onNext : null,
+                icon: saving
+                    ? const SizedBox.square(
+                        dimension: 18,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : const Icon(Icons.check_rounded),
+                label: const Text(
+                  'Create goal',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
             )
           else
-            FilledButton.icon(
-              key: const ValueKey('wizard-next'),
-              onPressed: canGoNext ? onNext : null,
-              iconAlignment: IconAlignment.end,
-              icon: const Icon(Icons.arrow_forward_rounded),
-              label: Text(nextLabel),
+            Flexible(
+              flex: 2,
+              child: FilledButton.icon(
+                key: const ValueKey('wizard-next'),
+                onPressed: canGoNext ? onNext : null,
+                iconAlignment: IconAlignment.end,
+                icon: const Icon(Icons.arrow_forward_rounded),
+                label: Text(
+                  nextLabel,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
             ),
         ],
       ),
