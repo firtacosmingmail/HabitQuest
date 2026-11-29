@@ -97,6 +97,9 @@ data class WorkSplitSnapshot(
 
     fun color(projectId: String): Int = projects[projectId]?.color ?: WorkSplitContract.FALLBACK_COLOR
 
+    /** The project name as the main text, the block's own label as detail (see [WorkSplitText.title]). */
+    fun title(session: WsSession): WsSessionTitle = WorkSplitText.title(projects[session.projectId]?.name, session.label)
+
     companion object {
         val SIGNED_OUT = WorkSplitSnapshot("signedOut", null, null, emptyMap(), emptyMap())
 
