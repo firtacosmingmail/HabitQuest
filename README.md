@@ -689,6 +689,17 @@ it is running. It does nothing on web. The contract for the native widgets
 (keys, JSON, widget names, deep links, toggle mechanism) is in
 [docs/WIDGETS.md](docs/WIDGETS.md).
 
+**Work split widget (in progress).** The app also writes a second snapshot,
+`hq_widget_worksplit_v1`: the project sessions (time, project, colour,
+label, attended) and goal deadlines of this and next week and month, so a
+"Work split" widget can show Today, Week or Month and roll over at midnight
+on its own. Its taps use `perseveo://calendar/work-split?date=yyyy-MM-dd`
+(Calendar on the Work split view for that week) and
+`perseveo://projects/<id>`. The Dart side and the contract are done
+([docs/WIDGETS.md › Work split widget](docs/WIDGETS.md#work-split-widget));
+the native widgets (`WorkSplitWidgetReceiver` on Android, kind
+`WorkSplitWidget` on iOS) are built separately.
+
 ### Android widgets
 
 Two widgets live in `android/app/src/main/kotlin/ro/csm/perseveo/widgets/`.

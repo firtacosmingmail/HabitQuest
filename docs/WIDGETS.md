@@ -16,6 +16,7 @@ Native code must use exactly these values. The package is
 |---|---|---|
 | Container | App Group **`group.ro.csm.perseveo`** (`UserDefaults(suiteName:)`) | SharedPreferences file **`HomeWidgetPreferences`** (`HomeWidgetPlugin.getData(context)`) |
 | Snapshot key | `hq_widget_snapshot` (String, JSON) | `hq_widget_snapshot` (String, JSON) |
+| Work split snapshot key | `hq_widget_worksplit_v1` (String, JSON; see [Work split widget](#work-split-widget)) | `hq_widget_worksplit_v1` (String, JSON) |
 | Toggle queue key | `hq_widget_toggle_queue` (internal, see below) | same |
 | Refresh status key | – | `hq_widget_refresh_status` (internal: Dart reports a background refresh's outcome to `WidgetRefreshWorker`) |
 
@@ -78,6 +79,7 @@ When no snapshot exists yet (the app has never run), treat it as `signedOut`.
 |---|---|---|
 | Today's habits | `ro.csm.perseveo.widgets.TodayHabitsWidgetReceiver` | `TodayHabitsWidget` |
 | Daily quote | `ro.csm.perseveo.widgets.DailyQuoteWidgetReceiver` | `DailyQuoteWidget` |
+| Work split | `ro.csm.perseveo.widgets.WorkSplitWidgetReceiver` | `WorkSplitWidget` |
 
 The app calls `HomeWidget.updateWidget` for each pair. A widget that does not
 exist yet is skipped silently. If you rename a class or kind, change
@@ -298,6 +300,8 @@ built on this Mac):
 |---|---|
 | `perseveo://open` | Habits tab (header taps, "Open Perseveo" state) |
 | `perseveo://quotes` | Quotes screen (Daily quote widget tap); signed out, the public quote screen `/quote` |
+| `perseveo://calendar/work-split?date=yyyy-MM-dd` | Calendar tab on the **Work split** view, on the ISO week of `date` (Work split widget: a day or the header). Missing or invalid `date` (strict `yyyy-MM-dd`, e.g. `2026-02-30` is invalid): this week. In-app route: `/calendar?view=workSplit&date=…`. |
+| `perseveo://projects/<projectId>` | The project's details, stacked on the Projects list (Back returns to the list). Work split widget: a session tap. An unknown id shows the screen's "Project not found" state. `perseveo://projects` alone: the Projects list. |
 | `perseveo://widget/toggle?habitId=<id>` | Toggles today's check-in of `<id>` through `HabitService.toggleCompletion`, then shows the Habits tab. Use this as the fallback on iOS < 17. Duplicate deliveries within 3 s are ignored. |
 
 **Each link is consumed exactly once.** The app maps it to one navigation
@@ -323,8 +327,155 @@ is not used). Regression test: `test/features/widgets_bridge/widget_deep_link_te
 
 The `habitId` is URI-encoded (`Uri.encodeQueryComponent`); use the
 `toggleUri` field as given. Both platforms already register the `perseveo`
-scheme (Android intent filters for the hosts `open`, `quotes` and `widget`;
-`CFBundleURLSchemes` on iOS).
+scheme (Android intent filters for the hosts `open`, `quotes`, `widget`,
+`calendar` and `projects`, all also in `MainActivity.WIDGET_HOSTS` so a
+replayed link is dropped; `CFBundleURLSchemes` on iOS covers every host).
+
+## Work split widget
+
+One home-screen widget with three displays, **Today**, **Week** and
+**Month**, showing the projects' time-block sessions (the Calendar's
+"Work split") and goal deadlines. The display is a per-widget-instance
+setting owned by the native side (Android: configuration activity / header
+toggle, stored per `appWidgetId`; iOS: AppIntent configuration). The app
+writes one snapshot for all three.
+
+### Names
+
+| | Value |
+|---|---|
+| Snapshot key (App Group `group.ro.csm.perseveo` / `HomeWidgetPreferences`) | **`hq_widget_worksplit_v1`** (String, JSON) |
+| Android receiver (fully qualified `GlanceAppWidgetReceiver` subclass) | **`ro.csm.perseveo.widgets.WorkSplitWidgetReceiver`** |
+| iOS WidgetKit `kind` | **`WorkSplitWidget`** |
+| Dart constants | `WidgetConstants.workSplitSnapshotKey`, `androidWorkSplitProvider`, `iosWorkSplitKind`, `workSplitUri(day)`, `projectUri(id)` |
+
+Native code only **reads** the key. It is independent of `hq_widget_snapshot`
+(the habit widgets): the app refreshes the Work split widget only when the
+work split snapshot changes, and the habit widgets only when theirs does.
+
+### JSON (`version` 1)
+
+```json
+{
+  "version": 1,
+  "state": "ok",
+  "today": "2026-11-29",
+  "generatedAt": "2026-11-29T08:00:00.000Z",
+  "weekStart": "2026-11-23",
+  "nextWeekStart": "2026-11-30",
+  "monthStart": "2026-11-01",
+  "nextMonthStart": "2026-12-01",
+  "rangeStart": "2026-10-26",
+  "rangeEnd": "2027-01-03",
+  "projects": {
+    "3f6c0e1a-…": { "name": "Book", "color": 4286336511, "colorHex": "#7C4DFF" },
+    "9b2d47c0-…": { "name": "Gym", "color": 4281255094, "colorHex": "#2EC4B6" }
+  },
+  "days": {
+    "2026-11-29": {
+      "sessionCount": 2,
+      "sessions": [
+        { "start": "07:15", "end": "08:00", "projectId": "9b2d47c0-…", "label": "Gym", "attended": true },
+        { "start": "09:00", "end": "10:30", "projectId": "3f6c0e1a-…", "label": "Draft chapter", "attended": false }
+      ],
+      "deadlineCount": 0,
+      "deadlines": []
+    },
+    "2026-12-15": {
+      "sessionCount": 0,
+      "sessions": [],
+      "deadlineCount": 1,
+      "deadlines": [
+        { "goalId": "c81e…", "projectId": "3f6c0e1a-…", "title": "Ship v1", "done": false }
+      ]
+    }
+  }
+}
+```
+
+| Field | Meaning |
+|---|---|
+| `version` | `1`. New fields may be added at any time (ignore unknown fields). A breaking change gets a **new key** (`hq_widget_worksplit_v2`), so a widget built for v1 never sees v2 JSON. |
+| `state` | `ok`: signed in; `days` holds the data (it can be empty: no time blocks). `signedOut`: show an "Open Perseveo" prompt (tap: `perseveo://open`). Unknown or missing value, or no snapshot at all (app never run): treat as `signedOut`. |
+| `today` | The local day (`yyyy-MM-dd`) the snapshot was built on. |
+| `generatedAt` | When it was written (ISO-8601 UTC). Informational only. |
+| `weekStart`, `nextWeekStart` | Mondays (`yyyy-MM-dd`) of the ISO week holding `today` and of the next week. |
+| `monthStart`, `nextMonthStart` | The 1st of `today`'s month and of the next month. |
+| `rangeStart`, `rangeEnd` | Inclusive range of days covered: from the Monday of the week holding `monthStart` to the Sunday of the week holding the last day of the **next** month. It therefore contains this and next week and the complete Monday-first grids (leading and trailing days) of this and next month. |
+| `projects` | Map **project id → project** for every project referenced in `days` (and only those). `color` is ARGB as an unsigned 32-bit integer (`0xAARRGGBB`, opaque; read it as a 64-bit integer), `colorHex` the same colour as `#RRGGBB`. The colour is the app's `projectColor(id)` (stable per id, same on every device). `name` is cut to 40 characters (with `…`). |
+| `days` | Map **`yyyy-MM-dd` → day**, only for days in the range that have at least one session or deadline, ascending. **A day inside the range that is not in `days` is empty** (no sessions, no deadlines). A day outside the range is unknown (see "Rendering rules"). |
+| `days[].sessionCount` | The day's real number of sessions (before the cap). |
+| `days[].sessions` | At most **6** sessions, sorted by start time, then end time (the earliest ones). Show "+N" with `N = sessionCount − sessions.length` when positive. |
+| `sessions[].start`, `.end` | Local **wall-clock** `HH:mm` (24 h, zero-padded) on that day; `end` is always after `start` (sessions never cross midnight). Position blocks by these times; never convert them through UTC (see DST below). |
+| `sessions[].projectId` | Key into `projects` (name and colour). Tap: `perseveo://projects/<projectId>`. |
+| `sessions[].label` | Ready to display: the time block's label, or the project name when the block has none. Cut to 40 characters. |
+| `sessions[].attended` | The user marked this session attended (show a tick). |
+| `days[].deadlineCount` | The day's real number of goal deadlines. |
+| `days[].deadlines` | At most **3** goals whose deadline is that day: `goalId`, `projectId` (key into `projects`), `title` (cut to 40 characters), `done` (the goal's status is Done; e.g. show the flag dimmed or ticked). Show "+N" with `deadlineCount − deadlines.length`. |
+
+**What is included.** Every session of every time block of the
+**non-archived** projects (same rule as the Calendar's Work split view), with
+the attended marks; the deadlines of the non-archived projects' goals,
+whatever their status. Deleted records never appear.
+
+**Size.** At most 6 sessions and 3 deadlines per day, 40-character texts,
+empty days omitted, and project names/colours stored once in `projects`.
+The range is at most 10 weeks (70 days), so a very busy schedule (10
+projects × 3 daily blocks) stays under 64 KB; a typical one is a few KB.
+
+### Rendering rules (native)
+
+- **Which day is today.** Use the device's local date, **not** `today`.
+  After midnight (or a week/month boundary) the widget keeps working from
+  the same snapshot: the next week and the next month are in the range.
+  - Today display: `days[<local date>]`.
+  - Week display: the 7 days from the Monday of the local date's week.
+  - Month display: the Monday-first grid of the local date's month (leading
+    and trailing days included).
+- **Stale snapshot.** If the local date is after `rangeEnd` (the app has not
+  run for more than a month), or a needed day is before `rangeStart`, the
+  data is unknown: show an "Open Perseveo" prompt rather than an empty
+  calendar. Within the range, a missing day means "nothing that day".
+- **Month cells** show coloured dots or bars from `sessions[].projectId`
+  colours (first few) and "+N" from `sessionCount`, plus a deadline marker
+  when `deadlineCount > 0`.
+- **Taps.** A session: `perseveo://projects/<projectId>`. A day, a column
+  or the header: `perseveo://calendar/work-split?date=<yyyy-MM-dd>` (the
+  day tapped; the header uses the local date). Build them exactly like
+  this; ids are UUIDs, so no escaping is needed in practice (URI-encode
+  them anyway if you build them generically).
+- **Midnight roll-over.** Android: re-render at local midnight (the existing
+  `MidnightRefresh` alarm / `updatePeriodMillis`). iOS: a timeline entry at
+  the next local midnight (and optionally at session starts).
+
+### DST
+
+Days are calendar days (`yyyy-MM-dd`) and times are wall-clock `HH:mm`, so a
+DST change never moves, drops or duplicates a session: a 09:00 block is at
+09:00 on the day the clocks change. Lay out by minutes since midnight
+(`hh*60+mm`), not by elapsed time. On a "spring forward" day a session that
+starts inside the skipped hour (e.g. 02:30 in Europe) is still listed at
+02:30 (the in-app session sheet shows the platform's adjusted time).
+
+### When the app rewrites it
+
+`WidgetBridge` (`widget_bridge.dart`) builds it with `buildWorkSplitSnapshot`
+next to the habit snapshot, writes it only when its content (everything but
+`generatedAt`) changed, then calls `HomeWidget.updateWidget` for
+`WorkSplitWidgetReceiver` / `WorkSplitWidget` only:
+
+- on app start and on every resume (forced write);
+- on every change of the projects data (`projectsDataProvider`: projects,
+  goals, time blocks and session marks, local or synced);
+- on sign-in and sign-out (`authControllerProvider`; signed out writes the
+  `signedOut` state);
+- on day change: the midnight timer while the app runs, and a day change
+  noticed on resume or on the next write (`todayProvider`).
+
+It is not written while auth or the projects data are still loading. The
+Android background refresh (`WidgetRefreshWorker`) does not rewrite it (it
+never opens Hive); the next week and month in the snapshot cover
+the time until the app runs again.
 
 ## Check-off from a widget (interactive, app not opened)
 
@@ -383,9 +534,12 @@ conditional import) and on desktop (`widgetStoreProvider` is `null`).
 | `widget_toggle_queue.dart` | `recordWidgetToggle` (background) and `applyPendingToggles` (app). |
 | `widget_bridge.dart` | Riverpod wiring: listeners, writes, midnight timer, link handler. |
 | `widget_bridge_bootstrap.dart` | Starts the bridge in `main.dart`, handles resume and the background signal. |
-| `widget_links.dart` | Parses widget URIs and maps them to routes (used by `app_router.dart`). |
+| `widget_links.dart` | Parses widget URIs and maps them to routes (used by `app_router.dart`), including the Work split links. |
+| `work_split_snapshot.dart` | Work split snapshot model, JSON, and the pure `buildWorkSplitSnapshot`. |
 | `widget_background_refresh.dart` | The daily background refresh: local roll-over + today's quote through the app's auth/quotes stack. |
 | `android/.../widgets/WidgetRefresh.kt` | WorkManager scheduling (midnight, periodic, catch-up) and the worker that wakes Dart. |
 | `platform_widget_bridge*.dart` | The home_widget calls (io) and the web stub. |
 
-Tests are in `test/features/widgets_bridge/`.
+Tests are in `test/features/widgets_bridge/` (Work split:
+`work_split_snapshot_test.dart`, `work_split_links_test.dart`, and the
+"work split snapshot" group of `widget_bridge_test.dart`).
