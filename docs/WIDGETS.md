@@ -99,6 +99,13 @@ cases:
 - at local midnight while the app is running (a timer), and on any day change
   noticed on resume.
 
+The bridge's triggers are `ref.listen`s inside `widgetBridgeProvider`, so
+`WidgetBridgeBootstrap` must keep that provider **listened to**
+(`listenManual`), not just `read` it: Riverpod 3 pauses a provider nobody
+listens to, together with its own listeners. With a plain `read`, the work
+split snapshot was never written while no screen watched the projects data
+(found on a device, covered by a test in `widget_bridge_test.dart`).
+
 Unchanged content is not rewritten. The widgets should still roll over at
 midnight on their own: an Android update period or alarm, or an iOS timeline
 entry at the next midnight. They do this by using today's `upcoming` entry
