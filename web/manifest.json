@@ -3,7 +3,7 @@
     "short_name": "Perseveo",
     "start_url": ".",
     "display": "standalone",
-    "background_color": "#FFAA3F",
+    "background_color": "#17142B",
     "theme_color": "#7C4DFF",
     "description": "A new Flutter project.",
     "orientation": "portrait-primary",
