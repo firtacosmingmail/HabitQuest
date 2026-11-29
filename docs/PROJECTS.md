@@ -311,6 +311,9 @@ Future<Project> archiveProject(String id, {bool archived = true})
 Future<void>    deleteProject(String id)               // cascades: goals (+ plan, actions), time blocks
 // Goals
 Future<Goal> createGoal({required String projectId, required String title, required DateTime deadline, GoalStatus status = GoalStatus.notStarted})
+Future<Goal> createGoalWithChildren({required String projectId, required String title, required DateTime deadline, List<({String title, DateTime? deliveryDate})> planTasks = const [], List<String> consistentActions = const []})
+                                                       // new-goal wizard: one repository write (goal + tasks + actions), status notStarted,
+                                                       // positions / sortOrders 0…n-1, then one `created` event each (goal first)
 Future<Goal> updateGoal(Goal edited)
 Future<Goal> setGoalStatus(String id, GoalStatus status)
 Future<void> deleteGoal(String id)                     // cascades: plan tasks, consistent actions
