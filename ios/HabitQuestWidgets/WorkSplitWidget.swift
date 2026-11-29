@@ -236,7 +236,10 @@ struct WorkSplitTodayView: View {
   @ViewBuilder
   private func sessionRow(_ session: WorkSplitSnapshot.Session, nowMinutes: Int) -> some View {
     let row = WorkSplitSessionRow(
-      session: session, tint: content.snapshot?.tint(forProject: session.projectId)
+      session: session,
+      title: content.snapshot?.title(for: session)
+        ?? WorkSplitSessionTitle(projectName: nil, label: session.label),
+      tint: content.snapshot?.tint(forProject: session.projectId)
         ?? WorkSplitPalette.brand,
       compact: compact, nowMinutes: nowMinutes)
     // Small widgets have a single tap target (the whole widget).
@@ -250,6 +253,8 @@ struct WorkSplitTodayView: View {
 
 struct WorkSplitSessionRow: View {
   let session: WorkSplitSnapshot.Session
+  /// Project name (main line) and the block's own label when it differs.
+  let title: WorkSplitSessionTitle
   let tint: Color
   let compact: Bool
   let nowMinutes: Int
@@ -262,14 +267,31 @@ struct WorkSplitSessionRow: View {
       RoundedRectangle(cornerRadius: 2)
         .fill(tint)
         .frame(width: 4, height: compact ? 22 : 26)
-      VStack(alignment: .leading, spacing: 0) {
-        Text(compact ? session.start : "\(session.start)–\(session.end)")
-          .font(.caption2.weight(isNow ? .bold : .regular))
-          .monospacedDigit()
-          .foregroundStyle(isNow ? tint : Color.secondary)
-        Text(session.label)
-          .font(compact ? .caption.weight(.medium) : .subheadline.weight(.medium))
-          .lineLimit(1)
+      if compact {
+        // Small: the start time over "Project · label".
+        VStack(alignment: .leading, spacing: 0) {
+          timeText(session.start)
+          Text(title.inline)
+            .font(.caption.weight(.semibold))
+            .lineLimit(1)
+        }
+      } else {
+        // "Project ······ 09:00–10:30" over the block's own label (when it differs).
+        VStack(alignment: .leading, spacing: 0) {
+          HStack(spacing: 6) {
+            Text(title.project)
+              .font(.subheadline.weight(.semibold))
+              .lineLimit(1)
+            Spacer(minLength: 0)
+            timeText("\(session.start)–\(session.end)")
+          }
+          if let detail = title.detail {
+            Text(detail)
+              .font(.caption)
+              .foregroundStyle(.secondary)
+              .lineLimit(1)
+          }
+        }
       }
       Spacer(minLength: 2)
       if session.attended {
@@ -280,6 +302,14 @@ struct WorkSplitSessionRow: View {
       }
     }
     .opacity(isPast && !session.attended ? 0.55 : 1)
+  }
+
+  private func timeText(_ text: String) -> some View {
+    Text(text)
+      .font(.caption2.weight(isNow ? .bold : .regular))
+      .monospacedDigit()
+      .foregroundStyle(isNow ? tint : Color.secondary)
+      .lineLimit(1)
   }
 }
 
@@ -385,6 +415,12 @@ private struct WeekColumn: View {
   let snapshot: WorkSplitSnapshot?
   let large: Bool
 
+  /// Block label metrics: 10 pt text, one line (≈ 12 pt) plus 1 pt padding
+  /// each side; under 3 characters wide (≈ 18 pt) the block stays colour-only.
+  static let labelFontSize: CGFloat = 10
+  static let minLabelHeight: CGFloat = 14
+  static let minLabelWidth: CGFloat = 18
+
   var body: some View {
     VStack(spacing: 2) {
       Text(WorkSplitCalendar.format(date, "EEEEE"))
@@ -404,10 +440,27 @@ private struct WeekColumn: View {
           ForEach(Array(day.sessions.enumerated()), id: \.offset) { _, session in
             let top = geo.size.height * CGFloat(session.startMinutes - window.lowerBound) / span
             let height = geo.size.height * CGFloat(session.endMinutes - session.startMinutes) / span
+            let width = max(geo.size.width - 4, 2)
             RoundedRectangle(cornerRadius: 2)
               .fill(snapshot?.tint(forProject: session.projectId) ?? WorkSplitPalette.brand)
               .opacity(session.attended ? 1 : 0.8)
-              .frame(width: max(geo.size.width - 4, 2), height: max(height, 3))
+              .overlay(alignment: .topLeading) {
+                // The project name when a readable 10 pt line fits, else colour-only.
+                if height >= Self.minLabelHeight, width >= Self.minLabelWidth,
+                  let name = snapshot?.title(for: session).project, !name.isEmpty
+                {
+                  Text(name)
+                    .font(.system(size: Self.labelFontSize, weight: .medium))
+                    .foregroundStyle(
+                      snapshot?.textColor(onProject: session.projectId) ?? Color.white)
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+                    .padding(.horizontal, 2)
+                    .padding(.vertical, 1)
+                }
+              }
+              .frame(width: width, height: max(height, 3))
+              .clipped()
               .offset(y: max(top, 0))
           }
           if day.hasDeadlines {
@@ -567,7 +620,7 @@ struct WorkSplitLockScreenView: View {
           ForEach(Array(upcoming.prefix(2).enumerated()), id: \.offset) { _, session in
             HStack(spacing: 4) {
               Text(session.start).monospacedDigit()
-              Text(session.label).lineLimit(1)
+              Text(content.snapshot?.title(for: session).inline ?? session.label).lineLimit(1)
               if session.attended { Image(systemName: "checkmark") }
             }
             .font(.caption)
