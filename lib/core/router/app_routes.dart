@@ -50,6 +50,14 @@ abstract final class AppRoutes {
       '$calendar?$calendarViewParam=$calendarViewWorkSplit'
       '${date == null ? '' : '&$calendarDateParam=$date'}';
 
+  /// The onboarding wizard (docs/PROJECTS.md "Onboarding"). Opened on
+  /// its own after sign-in for an account without projects, and from
+  /// "New project" ([welcomeFromNewProject]).
+  static const welcome = '/welcome';
+
+  /// [welcome] opened from "New project" (closing returns there).
+  static const welcomeFromNewProject = '/welcome?from=new';
+
   /// The focus timer (docs/FOCUS.md): the running or paused session.
   static const focus = '/focus';
 

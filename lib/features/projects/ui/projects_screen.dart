@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../core/config/feature_flags.dart';
 import '../../../core/router/app_routes.dart';
 import '../../../core/widgets/message_view.dart';
 import '../models/project.dart';
@@ -93,8 +94,47 @@ class ProjectsScreen extends ConsumerWidget {
   }
 }
 
-/// Asks for a name and creates the project.
+/// "New project". With `FeatureFlags.onboarding` it offers the guided
+/// setup (the onboarding wizard) first and a name-only project second;
+/// without it, it asks for a name and creates the project.
 Future<void> createProjectFlow(BuildContext context, WidgetRef ref) async {
+  if (ref.read(featureFlagsProvider).onboarding) {
+    final guided = await showModalBottomSheet<bool>(
+      context: context,
+      showDragHandle: true,
+      builder: (ctx) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              key: const ValueKey('new-project-guided'),
+              leading: const Icon(Icons.auto_awesome_rounded),
+              title: const Text('Guided setup (recommended)'),
+              subtitle: const Text(
+                'A few questions: a goal, a deadline, first steps and '
+                'a booked first week.',
+              ),
+              onTap: () => Navigator.of(ctx).pop(true),
+            ),
+            ListTile(
+              key: const ValueKey('new-project-quick'),
+              leading: const Icon(Icons.edit_rounded),
+              title: const Text('Just a name'),
+              subtitle: const Text('Add goals and time blocks yourself.'),
+              onTap: () => Navigator.of(ctx).pop(false),
+            ),
+            const SizedBox(height: 8),
+          ],
+        ),
+      ),
+    );
+    if (guided == null || !context.mounted) return;
+    if (guided) {
+      await context.push(AppRoutes.welcomeFromNewProject);
+      return;
+    }
+  }
+  if (!context.mounted) return;
   final name = await textDialog(
     context,
     title: 'New project',

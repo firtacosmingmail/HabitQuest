@@ -14,6 +14,8 @@ import 'features/game/game_providers.dart';
 import 'features/game/game_repository.dart';
 import 'features/goal_habits/goal_habits_bootstrap.dart';
 import 'features/notifications/notifications_bootstrap.dart';
+import 'features/onboarding/data/onboarding_store.dart';
+import 'features/onboarding/onboarding_providers.dart';
 import 'features/projects/data/goal_habits_migration.dart';
 import 'features/projects/data/hive_project_repository.dart';
 import 'features/projects/data/projects_storage_migration.dart';
@@ -51,6 +53,10 @@ Future<void> main() async {
   final projectNotificationSettings = ProjectNotificationSettingsStore(
     await HiveStringStore.open(ProjectNotificationSettingsStore.boxName),
   );
+  // The onboarding wizard's draft and status (device-local).
+  final onboardingStore = OnboardingStore(
+    await HiveStringStore.open(OnboardingStore.boxName),
+  );
   // Today's quote and the saved quotes, for offline use.
   final quotesCache = QuotesCache(
     await HiveStringStore.open(QuotesCache.boxName),
@@ -65,6 +71,7 @@ Future<void> main() async {
         syncQueueProvider.overrideWithValue(queue),
         syncMetaProvider.overrideWithValue(meta),
         quotesCacheProvider.overrideWithValue(quotesCache),
+        onboardingStoreProvider.overrideWithValue(onboardingStore),
         projectNotificationSettingsStoreProvider.overrideWithValue(
           projectNotificationSettings,
         ),

@@ -3,6 +3,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../domain/providers.dart';
+import '../../features/onboarding/onboarding_providers.dart';
+import 'app_routes.dart';
 
 /// Bottom-navigation shell for the Habits / Projects / Calendar / Quest tabs.
 ///
@@ -27,6 +29,16 @@ class _AppShellState extends ConsumerState<AppShell> {
     _lifecycle = AppLifecycleListener(
       onResume: () => ref.invalidate(todayProvider),
     );
+    // First run (FeatureFlags.onboarding): an account without projects
+    // goes to the onboarding wizard once it has synced.
+    ref.listenManual<bool>(onboardingNeededProvider, (_, needed) {
+      if (!needed) return;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && ref.read(onboardingNeededProvider)) {
+          GoRouter.of(context).go(AppRoutes.welcome);
+        }
+      });
+    }, fireImmediately: true);
   }
 
   @override

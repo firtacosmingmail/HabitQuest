@@ -12,6 +12,7 @@ import '../../features/habit_details/habit_details_screen.dart';
 import '../../features/habits/habit_form_screen.dart';
 import '../../features/habits/habits_screen.dart';
 import '../../features/notifications/in_app_reminder.dart';
+import '../../features/onboarding/ui/welcome_screen.dart';
 import '../../features/profile/profile_screen.dart';
 import '../../features/projects/ui/project_details_screen.dart';
 import '../../features/projects/ui/projects_screen.dart';
@@ -145,6 +146,15 @@ GoRouter createRouter({
         redirect: (_, state) => authState?.call() is SignedIn
             ? authCallbackWhileSignedIn(state.uri)
             : loginWithCallback(state.uri),
+      ),
+      // The onboarding wizard, full screen (docs/PROJECTS.md "Onboarding").
+      // Behind FeatureFlags.onboarding: the screen shows a placeholder when
+      // off.
+      GoRoute(
+        path: AppRoutes.welcome,
+        builder: (_, state) => WelcomeScreen(
+          fromNewProject: state.uri.queryParameters['from'] == 'new',
+        ),
       ),
       // The focus timer, full screen above the tabs (docs/FOCUS.md). Behind
       // FeatureFlags.focusTimer: the screen shows a placeholder when off.
