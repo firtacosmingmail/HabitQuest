@@ -407,7 +407,7 @@ Future<PlanTaskInput?> showPlanTaskDialog(
   builder: (_) => _PlanTaskDialog(task: task, initial: initial),
 );
 
-class _PlanTaskDialog extends StatefulWidget {
+class _PlanTaskDialog extends ConsumerStatefulWidget {
   final PlanTask? task;
   final PlanTaskInput? initial;
 
@@ -416,10 +416,10 @@ class _PlanTaskDialog extends StatefulWidget {
   bool get isNew => task == null && initial == null;
 
   @override
-  State<_PlanTaskDialog> createState() => _PlanTaskDialogState();
+  ConsumerState<_PlanTaskDialog> createState() => _PlanTaskDialogState();
 }
 
-class _PlanTaskDialogState extends State<_PlanTaskDialog> {
+class _PlanTaskDialogState extends ConsumerState<_PlanTaskDialog> {
   late final _title = TextEditingController(
     text: widget.task?.title ?? widget.initial?.title ?? '',
   );
@@ -443,7 +443,7 @@ class _PlanTaskDialogState extends State<_PlanTaskDialog> {
   }
 
   Future<void> _pick() async {
-    final now = DateTime.now();
+    final now = ref.read(clockProvider)();
     final picked = await showDatePicker(
       context: context,
       initialDate: _date ?? dateOnly(now),
