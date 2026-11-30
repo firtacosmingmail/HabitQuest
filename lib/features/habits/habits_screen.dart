@@ -13,6 +13,10 @@ import '../../domain/streaks.dart';
 import '../ads/ad_placement.dart';
 import '../ads/ad_slot.dart';
 import '../game/ui/level_chip.dart';
+import '../goal_habits/goal_habits.dart';
+import '../goal_habits/goal_habits_providers.dart';
+import '../projects/models/projects_data.dart';
+import '../projects/projects_providers.dart';
 import '../quotes/widgets/quote_of_the_day_card.dart';
 import '../sync/ui/sync_status_indicator.dart';
 import 'widgets/habit_card.dart';
@@ -112,6 +116,30 @@ class _HabitsList extends ConsumerWidget {
       ];
     }
 
+    // Phase 4 (FeatureFlags.goalHabits): within each section, habits are
+    // grouped by goal, "Not linked to a goal" last. Without any linked
+    // habit the list looks exactly as before. No habit is ever hidden.
+    final byGoal = ref.watch(goalHabitsEnabledProvider);
+    final projects = byGoal
+        ? (ref.watch(projectsDataProvider).value ?? ProjectsData.empty)
+        : ProjectsData.empty;
+    List<Widget> section(List<Habit> habits, {required bool canCheckIn}) {
+      final groups = byGoal
+          ? groupHabitsByGoal(habits, projects)
+          : const <HabitGoalGroup>[];
+      if (groups.every((g) => g.isUnlinked)) {
+        return [
+          for (final h in habits) ...tileWithAd(h, canCheckIn: canCheckIn),
+        ];
+      }
+      return [
+        for (final g in groups) ...[
+          _GoalGroupLabel(group: g),
+          for (final h in g.habits) ...tileWithAd(h, canCheckIn: canCheckIn),
+        ],
+      ];
+    }
+
     return ListView(
       padding: const EdgeInsets.only(bottom: 112),
       children: [
@@ -129,10 +157,10 @@ class _HabitsList extends ConsumerWidget {
           if (due.isEmpty)
             const _Note('Nothing due today. Enjoy the break 🌴')
           else
-            for (final h in due) ...tileWithAd(h, canCheckIn: true),
+            ...section(due, canCheckIn: true),
           if (others.isNotEmpty) ...[
             const _SectionTitle('Other habits'),
-            for (final h in others) ...tileWithAd(h, canCheckIn: false),
+            ...section(others, canCheckIn: false),
           ],
         ],
         if (archived.isNotEmpty)
@@ -275,6 +303,42 @@ class _SectionTitle extends StatelessWidget {
     padding: const EdgeInsets.fromLTRB(20, 20, 20, 6),
     child: Text(text, style: Theme.of(context).textTheme.titleLarge),
   );
+}
+
+/// A goal's name (or "Not linked to a goal") above its habits.
+class _GoalGroupLabel extends StatelessWidget {
+  final HabitGoalGroup group;
+
+  const _GoalGroupLabel({required this.group});
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final project = group.project?.name;
+    return Padding(
+      key: ValueKey('habit-group-${group.goal?.id ?? 'none'}'),
+      padding: const EdgeInsets.fromLTRB(20, 10, 20, 2),
+      child: Row(
+        children: [
+          Icon(
+            group.isUnlinked ? Icons.link_off_rounded : Icons.flag_rounded,
+            size: 16,
+            color: theme.colorScheme.onSurfaceVariant,
+          ),
+          const SizedBox(width: 6),
+          Expanded(
+            child: Text(
+              [group.title, ?project].join(' · '),
+              overflow: TextOverflow.ellipsis,
+              style: theme.textTheme.labelLarge?.copyWith(
+                color: theme.colorScheme.onSurfaceVariant,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
 }
 
 class _Note extends StatelessWidget {
