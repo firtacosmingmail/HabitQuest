@@ -4,72 +4,88 @@ Play Console → *Grow users → Store presence → Main store listing*. Replace
 `{{DEVELOPER_NAME}}` / `{{CONTACT_EMAIL}}` before pasting. Limits: name 30,
 short description 80, full description 4000 characters.
 
-## App name (11/30)
+Release A (local main d94aea2): the guided setup, block reminders with
+"Start focus", the focus timer, the Today / Week / Goals screens, the
+"plans change" sheet, habits linked to goals and Export my plan. **No
+purchases and no AI yet**: never present a paid plan or AI as available.
+The only Pro mention allowed is the one the setup's last screen makes
+("Coming with Pro", no price, "Everything you set up today stays free").
+The free version shows ads: say so.
+
+## App name (8/30)
 
 ```
 Perseveo
 ```
 
-## Short description (80/80)
+## Short description (77/80)
 
 ```
-Build habits, keep streaks alive, earn XP and level up. Your daily quest awaits!
+Pick one goal, book the time, get a nudge and focus. Finish what you started.
 ```
 
-## Full description (~2,000/4,000)
+## Full description (~2,700/4,000)
 
 ```
-Turn your habits into a quest! Perseveo is a playful habit tracker that rewards every check-in with XP, levels, streaks and achievements, so building a routine feels like a game you want to keep playing.
+Perseveo helps you finish one goal. Not a hundred habits, not a to-do list that keeps growing: one thing you want to get done, a plan for it and time in your week to work on it.
 
-⚔️ BUILD YOUR HABITS
-• Create habits with a name, emoji and colour
-• Flexible schedules: every day, chosen weekdays, every few days, or a number of times per week
-• Optional reminder time for each habit
-• Archive habits you want to pause without losing their history
+🧭 SET UP YOUR GOAL IN A FEW MINUTES
+• Say what you want to finish and by when
+• Tell the app what usually gets in the way and what would help (pick from a short list; a note is optional)
+• Choose the days, the part of the day and how long. Perseveo books your work blocks without clashing with anything you already planned
+• Get three first steps to start from, and edit them as you like
+• Leave with your first week booked
 
-🔥 KEEP YOUR STREAKS ALIVE
-• Big, bouncy check-in buttons for the habits due today
-• A streak flame on every habit, plus your best streak
-• Monthly heatmap and completion rate for each habit
-• Calendar with a progress ring for every day and a ⭐ for Perfect Days
+🔔 A NUDGE BEFORE, A BUTTON AT THE START
+• A reminder 15 minutes before each block, so you can wrap up what you are doing
+• A reminder when the block starts, with a "Start focus" button that opens the timer
+• On Android, reminders use exact alarms when you allow them, so they arrive on time
 
-🏆 LEVEL UP
-• Earn XP for every check-in, streak milestone and Perfect Day
-• Level up with confetti and a celebration
-• Unlock achievements and climb through the titles
-• No way to farm XP: un-checking a habit takes its XP back
+⏱️ A FOCUS TIMER FOR EACH BLOCK
+• Start, pause, finish early or stop: the timer keeps going even if the app is closed
+• A notification when the block is done
+• Focus for at least half the block (and at least 10 minutes) and the block counts as attended
+• A home-screen widget shows the countdown, or your next block
 
-💬 A QUOTE A DAY
-• A fresh motivational quote every day
-• Tap ♥ to save the ones you love and find them again later
+📅 YOUR WEEK AT A GLANCE
+• Today: your next block, the tasks due and today's habits
+• Week: every work block of the week, coloured per project, with your deadlines
+• Goals: your projects, goals, plans and time blocks
 
-📱 HOME-SCREEN WIDGETS
-• See today's habits and check them off right from your home screen
-• A daily quote widget
+🌱 PLANS CHANGE, AND THAT'S FINE
+When a block goes by without you, Perseveo doesn't scold you. The next time you open the app it asks what would help with that block now:
+• Move it to one of three free slots this week
+• Do 10 minutes now
+• Let it go
+No streak to lose and no "failed" days.
 
-☁️ OFFLINE-FIRST, SYNCED
-• Everything works without a connection
-• Sign in with email, Google or Apple, and your habits, check-ins and progress sync to your account in the background
-• Change phones or reinstall without losing your streaks
+✅ HABITS THAT SERVE YOUR GOAL
+• Link habits to a goal, with the schedule that fits: every day, chosen weekdays, every few days or a number of times per week
+• Check them off on Today or from the home-screen widget
+• When a goal is done, its habits are archived for you
 
-🌗 Light and dark mode, following your system.
+📦 YOUR PLAN IS YOURS
+• Works offline; sign in with email, Google or Apple and your plan syncs to your account in the background
+• Export my plan: a JSON file and a readable Markdown file, built on your phone and shared wherever you choose
+• Delete your account and all its data from the app at any time (Profile → Delete account)
 
 🔒 PRIVACY
-Your habits are yours: we don't sell your data and never share your habits with advertisers. You can delete your account and all its data from the app at any time (Profile → Delete account).
+We don't sell your data, and your goals, habits and answers are never shared with advertisers.
 
-Perseveo is free and shows a few small, clearly labelled banner ads in the habit list and habit details. In the EU/UK you choose how ads use your data before any ad is shown.
+Perseveo is free. The free version shows a few small, clearly labelled banner ads on the Today screen and on a habit's details. In the EU/UK you choose how ads use your data before any ad is shown. Pro features are coming later; everything you set up stays free.
 
-Start your quest today: one habit, one check-in, one level at a time. 🌱
+One goal, one block at a time. 🌱
 ```
 
-> Check the recurrence list against README *Recurrence types* before
-> publishing if schedules change.
+> Check the recurrence list against README *Recurrence types* and the ad
+> placements against README *Where ads appear* before publishing.
 
 ## Category and tags
 
-- App category: **Productivity** (alternative: *Health & Fitness*; Productivity
-  avoids the extra health-app declarations).
-- Tags: Habit tracker, Productivity, To-do list / Planner (pick what Play offers).
+- App category: **Productivity** (Productivity avoids the extra health-app
+  declarations).
+- Tags: Productivity, Planner / To-do list, Habit tracker, Time management
+  (pick what Play offers).
 
 ## Contact details
 
@@ -77,14 +93,16 @@ Start your quest today: one habit, one check-in, one level at a time. 🌱
 - Website: the developer site (must match where `app-ads.txt` will live; see
   the app-ads.txt task)
 - Privacy policy: `https://firtacosmingmail.github.io/HabitQuest/privacy.html`
-  (expected URL once published)
+  (expected URL once published; the draft is not published yet)
 
 ## Graphics (to prepare)
 
 - App icon 512×512 PNG (from `assets/` / the launcher icon)
 - Feature graphic 1024×500
-- At least 2 phone screenshots (Habits, Calendar, Quest, widgets);
-  `docs/screenshots/` has device captures to start from. Avoid personal data.
+- Phone screenshots: the Release A set (wizard result, start reminder,
+  focus timer, week view, missed-block sheet). Captions:
+  [`screenshot-captions.md`](screenshot-captions.md). Take them from a test
+  account; avoid personal data.
 
 ## App access
 
@@ -96,10 +114,11 @@ access* choose *All or some functionality is restricted* and add:
   email first)
 - Password: its password (stored only in Play Console and your password manager)
 - Notes: `Sign in with email and password on the login screen. Google and
-  Apple sign-in are optional alternatives.`
+  Apple sign-in are optional alternatives. A new account opens the guided
+  setup; an account that already has a project goes to Today.`
 
 ## Alpha release notes (en-US, ≤500)
 
 ```
-First test build of Perseveo 🌱⚔️ Please try: creating habits with different schedules, checking in from the Habits tab, the calendar and the widgets, reminders, and sign-in with email/Google. Tell us what breaks or feels confusing!
+Perseveo now helps you finish one goal. Please try: the guided setup on a new account, the reminder 15 minutes before a block and the "Start focus" button at its start, the focus timer (also with the app closed) and its widget, the Week tab, and the sheet that appears when a block went by. Export my plan (Profile → Notifications → Your data) should open the share sheet. Tell us what breaks or feels confusing!
 ```

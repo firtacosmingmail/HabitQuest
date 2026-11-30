@@ -14,10 +14,12 @@ lib/
   core/
     constants/habit_defaults.dart  HabitDefaults: emoji choices, weekday labels
     config/env.dart          per-environment backend, AdMob and OAuth settings
-    config/feature_flags.dart  FeatureFlags + featureFlagsProvider (FF_* dart-defines, all off by default)
-    router/app_routes.dart   AppRoutes: path constants + helpers
+    config/feature_flags.dart  FeatureFlags + featureFlagsProvider (FF_* dart-defines; Release A
+                             flags on by default, paywall/ai off)
+    router/app_routes.dart   AppRoutes: path constants + helpers (legacy /calendar, /quest, /quote)
     router/app_router.dart   createRouter(), routerProvider
-    router/app_shell.dart    AppShell: bottom NavigationBar (put app-wide overlays here)
+    router/app_shell.dart    AppShell: Today / Week / Goals NavigationBar; opens /welcome when
+                             onboarding is needed and offers the missed-block sheet on open/resume
     theme/app_colors.dart    AppColors (brand), HabitPalette (habit colour choices)
     theme/app_theme.dart     AppTheme.light / .dark, radii, useGoogleFonts flag
     utils/dates.dart         date-only helpers (dateOnly, addDays, daysBetween, ISO weeks, dateKey)
@@ -40,21 +42,33 @@ lib/
     habit_service.dart       HabitService (all mutations + event streams)
     providers.dart           all data/domain Riverpod providers
   features/
-    habits/          HabitsScreen (/habits), HabitFormScreen (/habits/new, /habits/:id/edit)
+    today/           TodayScreen (/today, the home tab), today.dart (nextBlockSession,
+                     tasksDueToday, todayHabits; shared with the Today's habits widget)
+    habits/          HabitsScreen (/habits, "All habits"), HabitFormScreen (/habits/new,
+                     /habits/new?goal=, /habits/:id/edit)
     habit_details/   HabitDetailsScreen (/habits/:id)
-    calendar/        CalendarScreen (/calendar)
-    quest/           QuestScreen (/quest)
-    quotes/          QuotesScreen (/quotes), SavedQuotesScreen (/quotes/saved),
-                     widgets/QuoteOfTheDayCard (Habits tab), quotes_providers.dart,
-                     quotes_cache.dart (hive box quotes_cache)
-    game/            game engine (logic) + celebration UI — see README there
-    notifications/   reminder scheduling — see README there
+    calendar/        CalendarScreen (/week: Week = work split by default, Month grid)
+    projects/        Goals tab (/projects), project details, goal editor, new-goal wizard,
+                     time blocks, sessions, SessionOverride + missed-block sheet, overlap
+                     rules, ProjectService, Hive storage — see docs/PROJECTS.md
+    focus/           FocusSession, FocusService, FocusScreen (/focus, /focus/start) — docs/FOCUS.md
+    onboarding/      WelcomeScreen (/welcome, 7 steps), OnboardingDraft (hive box onboarding),
+                     GoalProfile, block proposal, starter task templates
+    goal_habits/     habits linked to goals: grouping, GoalHabitsArchiver, local migration
+    export/          Export my plan (PlanExport JSON v1, Markdown, share/download) — docs/EXPORT.md
+    quotes/          QuotesScreen (/quotes, no longer linked), SavedQuotesScreen (/quotes/saved),
+                     quotes_providers.dart, quotes_cache.dart (hive box quotes_cache)
+    game/            game engine (logic, still running and synced); UI hidden — see README there
+    notifications/   reminder scheduling, notification_taps.dart (payload → route, Start focus)
+                     — see README there
     ads/             AdMob banners, consent (UMP + ATT), AdSlot; see README "Advertising"
     entitlements/    Entitlements (plan, maxActiveProjects, aiBreakdown, aiReview, showAds)
-                     + entitlementsProvider (always the free plan for now)
-    projects/        Projects/goals/plan/time blocks/consistent actions/sessions: models,
-                     Hive storage, ProjectService, providers, session expansion
-                     and overlap rules — see docs/PROJECTS.md (no UI yet)
+                     + entitlementsProvider (always the free plan for now: ads on, AI off)
+    profile/         ProfileScreen (/profile, from the Today header)
+    settings/        SettingsScreen (/profile/settings): notification toggles, exact-alarm row,
+                     Your data (export), ad privacy options
+    widgets_bridge/  home-screen widget snapshots and links — docs/WIDGETS.md
+    sync/            SyncEngine, SyncController, sync indicator
 test/
   flutter_test_config.dart   disables Google Fonts fetching for all tests
   helpers/test_app.dart      pumpHabitQuestApp(tester, …), wrapForTest(widget, …)
@@ -65,7 +79,7 @@ test/
 Each feature owns its folder. The router depends on the screen constructors
 (`HabitFormScreen({String? habitId})`,
 `HabitDetailsScreen({required String habitId})`). Unknown routes show a
-friendly "lost" page (`errorBuilder`) that links back to `/habits`.
+friendly "lost" page (`errorBuilder`) that links back to `/today`.
 
 ## Dates
 
@@ -170,8 +184,10 @@ Two different switches, kept apart on purpose:
 
 - **`FeatureFlags`** (`lib/core/config/feature_flags.dart`,
   `featureFlagsProvider`): is this *build* allowed to show an unfinished
-  feature? Compile-time, from `FF_*` dart-defines, all off by default
-  (README "Feature flags").
+  feature? Compile-time, from `FF_*` dart-defines. The Release A flags
+  (`focusTimer`, `missedBlock`, `onboarding`, `goalHabits`) are on by
+  default (`FeatureFlags.releaseA`); `paywall` and `ai` are off and nothing
+  reads them yet (README "Feature flags").
 - **`Entitlements`** (`lib/features/entitlements/entitlements.dart`,
   `entitlementsProvider`): what may *this account* use (plan, project limit,
   AI, ads)? Always `Entitlements.free` for now: no limits, AI off,
@@ -179,7 +195,9 @@ Two different switches, kept apart on purpose:
   `aiBreakdown`, …), never for the plan name.
 
 Ads combine an entitlement with a build switch: `adsVisibleProvider` =
-`entitlements.showAds && AdConfig.enabled` (`ADS_ENABLED`).
+`entitlements.showAds && AdConfig.enabled` (`ADS_ENABLED`). Placements:
+`AdPlacement.habitsList` between the Today tab's habit cards and
+`AdPlacement.habitDetails` on a habit's details; nowhere else.
 
 ### Quote providers (`lib/features/quotes/quotes_providers.dart`)
 
@@ -207,18 +225,30 @@ boxes (e.g. `game_profile`, `notification_state`) after `Hive.initFlutter()`
 in `main.dart`. Watch streams emit the current value on listen, then on change.
 Quotes use the box `quotes_cache` (`QuotesCache.boxName`; keys `owner`,
 `today` = JSON `DailyQuote`, `loved` = JSON list of `Quote`).
+Release A boxes: `focus_sessions`, `project_session_overrides` and
+`goal_profiles` (opened by `HiveProjectRepository` with the other projects
+boxes; synced),
+`onboarding` (wizard draft, `done:<userId>`, `permissionHandled`; device
+only), `missed_block_prompts` (sessions already offered; device only).
 
 ## Routes
 
-`StatefulShellRoute.indexedStack` with branches `/habits`, `/calendar`,
-`/quest`. `/habits/new`, `/habits/:id`, `/habits/:id/edit` are pushed on the
-root navigator (full screen). Use `context.push(AppRoutes.habitDetails(id))`.
-`/profile`, `/quotes` (`AppRoutes.quotes`) and `/quotes/saved`
-(`AppRoutes.savedQuotes`) are top-level full-screen routes.
-Home-screen widget links (`perseveo://open`, `perseveo://quotes`,
-`perseveo://widget/toggle?habitId=`) are mapped in the router's redirect
-(`lib/features/widgets_bridge/widget_links.dart`); the widget bridge
-contract is in [docs/WIDGETS.md](docs/WIDGETS.md).
+`StatefulShellRoute.indexedStack` with branches `/today`, `/week` and
+`/projects` (Today / Week / Goals). `/habits` (All habits), `/habits/new`,
+`/habits/:id`, `/habits/:id/edit` are pushed on the root navigator (full
+screen). Use `context.push(AppRoutes.habitDetails(id))`. `/profile`,
+`/profile/settings`, `/focus`, `/focus/start?block=&date=`, `/welcome`
+(`?from=new` from New project), `/quotes` and `/quotes/saved` are
+top-level full-screen routes. Legacy paths redirect: `/calendar` →
+`/week`, `/quest` and `/quote` → `/today`.
+Home-screen widget and notification links (`perseveo://open`,
+`perseveo://quotes` → Today, `perseveo://widget/toggle?habitId=`,
+`perseveo://calendar/work-split?date=` → `/week?date=`,
+`perseveo://focus`, `perseveo://focus/start?block=&date=`) are mapped in
+the router's redirect (`lib/features/widgets_bridge/widget_links.dart`);
+the widget bridge contract is in [docs/WIDGETS.md](docs/WIDGETS.md).
+Notification taps are resolved in one place,
+`notificationTapLocation` (`lib/features/notifications/notification_taps.dart`).
 
 ## Testing
 
@@ -229,4 +259,5 @@ await tester.pumpWidget(wrapForTest(MyWidget(), repository: repo));
 ```
 `test/flutter_test_config.dart` sets `AppTheme.useGoogleFonts = false`.
 `pumpHabitQuestApp` / `wrapForTest` take `quotesApi:` (default: a
-`FakeQuotesApi` without quotes, so the quote card stays hidden).
+`FakeQuotesApi` without quotes). Override `featureFlagsProvider` to test a
+flag off or on (`FeatureFlags.off`, `.releaseA`, `.all`).

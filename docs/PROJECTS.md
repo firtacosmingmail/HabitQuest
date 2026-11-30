@@ -18,9 +18,21 @@ blocks**.
   user can mark a session attended.
 
 Example: project "Content business" → goal "5 videos", deadline 30 Nov,
-plan "5 scripts", "5 recordings", "5 edits", consistent actions "Post one
-short a day", "Reply to comments"; time block "Editing", Mon–Fri
-10:00–13:00, ongoing.
+plan "5 scripts", "5 recordings", "5 edits", habits for the goal "Post one
+short a day", "Reply to comments" (consistent actions before Release A);
+time block "Editing", Mon–Fri 10:00–13:00, ongoing.
+
+> **Release A** (local main d94aea2). Every Phase 0–4 flag is **on by
+> default** (`FeatureFlags.releaseA`; README "Feature flags"), so the
+> sections below marked `FF_…` describe what users get: the focus timer
+> and its reminders ([FOCUS.md](FOCUS.md)), the missed-block path, the
+> onboarding wizard and goal profiles, and habits linked to goals (which
+> replace consistent actions in the UI). The UI is the **Goals** tab
+> (`/projects`), the **Week** tab (`/week`, the work split) and the
+> **Today** tab (`/today`: the next block, tasks due, today's habits of the
+> active goals). Export: [EXPORT.md](EXPORT.md). The backend for the new
+> records (`focus_sessions`, `session_overrides`, `goal_profiles`,
+> `habits.goal_id`) is code only until the Release A deploy.
 
 > **History.** Until the rework of November 2026 goals were called
 > **targets**, and "consistent actions" were the recurring time blocks of a
@@ -170,7 +182,8 @@ marked (`ProjectService.setSessionAttended`).
 
 A focus timer run on one session, stored as timestamps (`timeBlockId`,
 `date`, `startedAt`, `plannedEnd`, `pausedAt`, `pausedSeconds`, `endedAt`,
-`outcome` and the LWW fields). Behind `FeatureFlags.focusTimer`. Written
+`outcome` and the LWW fields). Behind `FeatureFlags.focusTimer` (on in
+Release A). Written
 only by `FocusService`; finishing one that meets the attended rule calls
 `setSessionAttended`. Full contract, service API, routes and events:
 [docs/FOCUS.md](FOCUS.md).
@@ -196,7 +209,8 @@ Not part of `ProjectsData` (no screen shows it yet; the later review will).
 
 ### SessionOverride (the missed-block path)
 
-A change to ONE session, behind `FeatureFlags.missedBlock`. Identified like
+A change to ONE session, behind `FeatureFlags.missedBlock` (on in Release
+A). Identified like
 `SessionMark` by **`(timeBlockId, date)`** where `date` is the session's
 ORIGINAL day; local key and sync queue id `"<timeBlockId>|yyyy-MM-dd"`.
 One override per session: moving again, or letting a moved session go,
@@ -242,10 +256,11 @@ device (`MissedBlockPromptStore`, Hive box `missed_block_prompts`, keys
 pruned after 7 days, not synced). Closing the sheet without a choice does
 not bring it back. Nothing is offered while a focus session runs.
 
-**From the week view**: the session sheet of a missed session has a "Plans
+**From the week view** (Week tab): the session sheet of a missed session has a "Plans
 changed? Move it or let it go" button that opens the same sheet.
 
-**The sheet** (never says "missed", "failed" or anything about streaks):
+**The sheet** (never says "missed", "failed" or anything about streaks).
+Its prompt: "Plans change. What would help with this block now?"
 
 * **Move it**: up to three free slots this week (`freeSlotsThisWeek`):
   today through Sunday, same length as the session, on the half-hour grid,
@@ -619,7 +634,7 @@ Wired like habits (README "Sync"):
 
 `lib/features/onboarding/`, route `/welcome`. A new user answers a few
 questions and leaves with one project, one goal, its first tasks and a
-booked first week. Every user gets it, free.
+booked first week. Every user gets it, free. On by default in Release A.
 
 | Step | Question | Becomes |
 |---|---|---|
@@ -637,8 +652,9 @@ booked first week. Every user gets it, free.
   its projects first), it has never had a project (tombstones count) and it
   has not finished the wizard on this device. Existing users with projects
   never see it. "Finish later" closes it for this app run and keeps the
-  draft. "New project" offers it first ("Guided setup") and the name-only
-  dialog second; both open `/welcome?from=new`.
+  draft. "New project" (Goals tab) offers it first ("Guided setup
+  (recommended)") and the name-only dialog second ("Just a name"); the
+  guided one opens `/welcome?from=new`.
 * **Draft.** `OnboardingDraft` lives in `onboardingDraftProvider` (a Riverpod
   notifier) and is saved to the hive box `onboarding` (key
   `draft:<userId>`) on every change, so leaving the app mid-wizard loses
@@ -666,8 +682,10 @@ booked first week. Every user gets it, free.
   `permissionHandled` stops `ProjectNotificationsController` from asking on
   its own. Accounts that never went through the wizard keep the old path:
   asked when the first reminder is scheduled.
-* **Pro.** The last step says what Pro will add (an AI breakdown, a weekly
-  review). No price and no payment step.
+* **Pro.** The last step shows a "✨ Coming with Pro" card (a one-tap
+  breakdown of any goal, a weekly review) and "Everything you set up today
+  stays free." No price and no payment step, and it is not behind a flag:
+  nothing Pro or AI exists in Release A.
 
 ### What is stored (privacy)
 
@@ -709,9 +727,12 @@ streaks, XP and reminders are unchanged. Code: `lib/features/goal_habits/`.
   this goal" instead of "Consistent actions"; both use the habit form
   (`HabitFormScreen`, `/habits/new?goal=<id>`, or `HabitFormScreen.draft` in
   the wizard, created with the goal at the end). The habit form has a "Goal"
-  picker, including "Not linked to a goal". The Habits tab groups each
-  section by goal, "Not linked to a goal" last, but only when at least one
-  habit is linked; habits are never hidden.
+  picker, including "Not linked to a goal". The Today tab and the All
+  habits list (`/habits`) group habits by goal, "Not linked to a goal"
+  last, but only when at least one habit is linked. All habits never hides
+  any; Today lists today's due habits of the active goals (live, not done,
+  project not archived) plus the unlinked ones (`todayHabits`), which is
+  also what the Today's habits widget shows.
 * **A goal ends.** Deleting a goal (alone or with its project) or marking it
   done archives its active habits (`GoalHabitsArchiver`, local events only;
   started by `GoalHabitsBootstrap`). They are never deleted, and reopening
@@ -722,9 +743,18 @@ streaks, XP and reminders are unchanged. Code: `lib/features/goal_habits/`.
 * Work split notifications fire at the start of each session of every
   (non-archived) project's time blocks, open-ended ones included, within the
   rolling window; the copy uses the block label, else the project name.
+  With the focus timer (on in Release A) a lead reminder fires 15 minutes
+  before, and the start reminder carries a **Start focus** action that
+  opens `/focus/start` for that session. Moved sessions are reminded at
+  their new time; skipped ones are not reminded. On Android both use exact
+  alarms when "Alarms & reminders" is allowed (README "Projects
+  notifications").
   Goal deadline reminders (3 days, 1 day, morning) and plan task deliveries
   skip goals marked done.
-* The work split calendar shows every block's sessions coloured per project
-  and labelled with the block label (else the project name); goal deadlines
-  are flags. Tapping a block opens the session sheet (mark attended, open
-  the project).
+* The Week tab (work split) shows every block's sessions coloured per
+  project and labelled with the block label (else the project name), moved
+  sessions at their new place; goal deadlines are flags. Tapping a block
+  opens the session sheet (mark attended, open the project, and for a
+  missed session "Plans changed? Move it or let it go").
+* The Today tab shows the next block session (`nextBlockSession`, skipping
+  sessions already focused on) with **Start focus** on its day.

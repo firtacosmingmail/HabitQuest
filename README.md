@@ -1,27 +1,78 @@
 # Perseveo 🌱⚔️
 
-A playful, gamified habit tracker for **iOS, Android and web**. Build habits,
-keep streaks alive, earn XP, level up and unlock achievements. It is
-**offline-first**: habits, check-ins and the game state live on the device
-(hive_ce) and everything works without a connection. You sign in with an
-account (email and password, Google or Apple; backend: Supabase), and while
-online the app syncs your data with that account in the background, so it
-survives a reinstall or a new phone. See [Sync](#sync) and
-[Backend (Supabase)](#backend-supabase).
+An app that helps you **finish one goal**, for **iOS, Android and web**. A
+short guided setup turns a goal into a plan and a booked first week; the
+app reminds you 15 minutes before each work block and at its start (with a
+**Start focus** button), runs a focus timer on the block, and when a block
+goes by without you, asks what would help instead of counting it as
+failed. Habits can be linked to the goal they serve. It is
+**offline-first**: everything lives on the device (hive_ce) and works
+without a connection. You sign in with an account (email and password,
+Google or Apple; backend: Supabase), and while online the app syncs your
+data with that account in the background, so it survives a reinstall or a
+new phone. See [Sync](#sync) and [Backend (Supabase)](#backend-supabase).
+
+**Release A** (implementation plan phases 0–4 plus Export) is what main
+builds today: its feature flags are on by default (see
+[Feature flags](#feature-flags)); paid plans and AI are not built yet. The
+free version (every account, for now) shows AdMob ads
+([Advertising](#advertising-admob)). The game layer (XP, levels,
+achievements) still runs underneath but is hidden.
 
 ## Features
 
-- **Habits tab**: a greeting, today's progress bar, the habits due today with
-  big bouncy check-in buttons, then your other habits and an archived section.
-  Each card shows the habit's emoji, colour, schedule summary and a 🔥 streak
-  flame. A small level/XP chip in the header opens the Quest tab.
+Bottom bar: **Today**, **Week**, **Goals**. The person icon at the top of
+Today opens Profile.
+
+- **Guided setup** (`/welcome`, `lib/features/onboarding/`): seven short
+  steps (what you want to finish, by when, what usually gets in the way,
+  what would help, when you can work on it, your first steps, your first
+  week). It ends with one project, one goal, three editable starter tasks
+  and weekly time blocks that do not clash with anything else, writes them
+  in one go, asks for notification permission (explaining the two
+  reminders per block) and says what Pro will add later (no price, no
+  payment). It opens by itself for an account that has never had a
+  project, and "New project" offers it first ("Guided setup
+  (recommended)"; "Just a name" is the other choice). The "what gets in the
+  way / what would help" answers are stored as a goal profile (personal
+  data). Details: [docs/PROJECTS.md](docs/PROJECTS.md#onboarding-phase-3-ff_onboarding).
+- **Today tab** (`/today`, the home): a greeting, the sync indicator and
+  the Profile button; the **next block** with its **Start focus** button on
+  the day; the plan **tasks due** today (and overdue ones) of the active
+  goals; and today's **habits** of the active goals, grouped by goal with
+  "Not linked to a goal" last, with big check-in buttons and a done count.
+  "All habits" opens the full list (`/habits`: today's, other and archived
+  habits); "New habit" opens the form.
+- **Focus timer** (`/focus`, `/focus/start?block=&date=`): runs on one
+  session of a time block; pause, resume, finish early or stop. It is
+  stored as timestamps, so it survives the app being killed, and a
+  "Block done" notification fires at the planned end. Focusing for at least
+  half the block and at least 10 minutes marks the session attended.
+  Contract: [docs/FOCUS.md](docs/FOCUS.md).
+- **Plans change** (the missed-block sheet): when a block's session ended
+  with no attended mark and no focus session, the next app open shows "Plans
+  change. What would help with this block now?" with **Move it** (up to
+  three free slots this week), **Do 10 minutes now** (a 10-minute focus
+  session) and **Let it go**. No "missed", "failed" or streak wording, and
+  no notification for it. Also reachable from the session sheet on the
+  Week tab. Rules: [docs/PROJECTS.md](docs/PROJECTS.md#missed-blocks-ff_missed_block).
+- **Habits linked to goals**: a habit can serve a goal (the habit form's
+  "Goal" picker, "Habits for this goal" in the goal editor and the new-goal
+  wizard). Finishing or deleting a goal archives its habits. Older goals'
+  consistent actions were converted to linked habits once
+  ([docs/PROJECTS.md](docs/PROJECTS.md#habits-for-a-goal-phase-4-ff_goal_habits)).
+- **Export my plan** (Settings → Your data): a versioned JSON file and a
+  readable Markdown copy of the whole plan, built on the device and handed
+  to the share sheet (downloaded on web). Nothing goes to the server.
+  Format: [docs/EXPORT.md](docs/EXPORT.md).
 - **Create / edit a habit** (`/habits/new`, `/habits/:id/edit`): name, emoji,
   colour, schedule, start date and an optional reminder time, with a live
   preview card. Editing also lets you archive or delete the habit.
 - **Habit details** (`/habits/:id`): current and best streak, total
   check-ins, completion rate, a monthly heatmap where you can check in or undo
   today and past days, and edit/archive/delete actions.
-- **Calendar tab**: a **Month | Work split** toggle at the top.
+- **Week tab** (`/week`; the old `/calendar` redirects here): a **Week |
+  Month** toggle at the top, **Week** (the work split) by default.
   - **Month**: a month grid with a progress ring per day and a ⭐ marker
     for Perfect Days. Days on which a plan task is due to be delivered get a
     small 📦 marker under the number (a green tick once every task of that
@@ -30,14 +81,16 @@ survives a reinstall or a new phone. See [Sync](#sync) and
     tasks due that day ("Tasks due"), which you can check off on any day;
     tapping a task opens its goal. Swipe or use the arrows to change month,
     and "Today" to jump back.
-  - **Work split**: a Monday-first week with hour rows and a block for
+  - **Week** (work split): a Monday-first week with hour rows and a block for
     every session of every (non-archived) project's time blocks, coloured
     per project and labelled with the block's label, or the project name
     when it has none (✓ when attended). Swipe or use the arrows to change
     the week, and "Today" to jump back. Goal deadlines show as 🚩 flags in
     the day headers (tap for the names). Tapping a block opens a sheet with
     the label, project and times, a button to mark the session attended
-    (today and past sessions only) and "Open project". Open-ended blocks
+    (today and past sessions only), "Open project" and, for a session that
+    went by unattended, "Plans changed? Move it or let it go". Moved
+    sessions show at their new time. Open-ended blocks
     (no end date) repeat every week for good. On wide screens
     (tablets, web) the week grows up to 1100 px wide; on small phones the
     labels shrink to fit. The hours **fit the available height** (no
@@ -47,7 +100,7 @@ survives a reinstall or a new phone. See [Sync](#sync) and
     "Later" buttons above and below the grid reveal 2 more hours per tap
     (down to 00:00 / up to 24:00) at the **same row height**: the grid
     (and the project details card) grows taller instead of squeezing the
-    rows, and the Calendar tab's work split then scrolls vertically as a
+    rows, and the Week tab's work split then scrolls vertically as a
     whole (the grid has no scroll of its own; "Later" scrolls the new hours
     into view). "Reset" shrinks it back to the fitted height; a manual
     expansion is kept while you stay on the week and reset when the week
@@ -58,9 +111,10 @@ survives a reinstall or a new phone. See [Sync](#sync) and
   The same week view (`WorkSplitView`, in
   `lib/features/projects/ui/work_split_view.dart`) is reused on the project
   details, filtered to that project.
-- **Projects tab** (`/projects`): your projects, each card listing its
+- **Goals tab** (`/projects`): your projects, each card listing its
   goals with a status chip and plan progress (tasks done/total). Create a
-  project with the "New project" button; rename, archive or delete it from
+  project with the "New project" button (guided setup or just a name);
+  rename, archive or delete it from
   the card's ⋮ menu. Archived projects sit in an "Archived" section; their
   time blocks still count, so they still block clashing times.
 - **Project details** (`/projects/:id`): the project's **goals** with
@@ -68,11 +122,11 @@ survives a reinstall or a new phone. See [Sync](#sync) and
   change, and plan progress. The progress is for display only: **you set the
   status yourself**, and the app never changes it. Then the project's **time
   blocks** (label, days, times, "ongoing" or the end date) with add, edit
-  (tap) and delete; the **upcoming sessions** (today's first, which you mark
-  attended with the bouncy check button; later ones can be marked on the
-  day), the past week's sessions (to add a missed mark), and the work split
-  card (the Calendar tab's week view filtered to this project, archived or
-  not).
+  (tap) and delete; the **upcoming sessions** (today's first, with **Start
+  focus** and the check button to mark them attended; later ones can be
+  marked on the day), the past week's sessions (to add a mark afterwards),
+  and the work split card (the Week tab's week view filtered to this
+  project, archived or not).
 - **Time blocks** belong to the project: an optional label (e.g.
   "Editing"), a start and end time, days of the week **or** days of the
   month, an optional start date and an optional end date (none = ongoing).
@@ -82,55 +136,62 @@ survives a reinstall or a new phone. See [Sync](#sync) and
   2. the deadline (required; date picker or "in 1 week / 1 month / 3
      months"),
   3. the plan tasks (optional, "Skip"),
-  4. the consistent actions (optional, reorderable).
+  4. **Habits for this goal** (optional; habit drafts made with the habit
+     form, created with the goal). With `FF_GOAL_HABITS=false` this step is
+     the old consistent actions list.
   Back keeps what was entered; closing with something entered asks to
   discard it. Nothing is saved until **Create goal**, which writes the goal
-  (status Not started), its tasks and its actions in one go
-  (`ProjectService.createGoalWithChildren`) and opens the goal's screen.
+  (status Not started), its tasks and its habits in one go
+  and opens the goal's screen.
 - **Goal editor** (`/projects/:id/goals/:gid`): title, deadline and status
   (not started / in progress / done). You also edit its **plan** (add, edit and remove tasks, each with
-  an optional delivery date, and check them off) and its **consistent
-  actions**: a simple list of text items ("Post one short a day"), added
-  with the field at the bottom, edited in place (tap the text), reordered
-  by dragging the handle and removed with ✕. They have no times, no tick-off
-  and no XP.
+  an optional delivery date, and check them off) and its **Habits for this
+  goal** ("Add a habit" opens the habit form with the goal set). With
+  `FF_GOAL_HABITS=false` the section is the old **consistent actions**
+  text list (no times, no tick-off, no XP).
 - **No overlapping time blocks**: the time block form shows live which blocks
   it clashes with, across all projects including archived ones. Saving a
   clashing block is **blocked**: the message names the clashing project,
   its block label and times, and the form stays open. Goals never clash
   (they have no times). Data model and rules:
   [docs/PROJECTS.md](docs/PROJECTS.md).
-- **Quest tab**: mascot, level, title, an animated XP bar, stats (check-ins,
-  best streak, Perfect Days), an achievements grid (locked badges show a hint)
-  and a "How to earn XP" card.
-- **Quotes**: a "Quote of the day" card under the Habits greeting, with a
-  ♥ to save it. Tap the card for the Quotes screen (`/quotes`): today's
-  quote and the past days' quotes, each with a ♥. **Saved quotes**
-  (`/quotes/saved`, from the Quotes screen or Profile) lists the quotes you
-  loved. Both show offline. See [Quotes](#quotes).
-- **Profile** (`/profile`, the avatar in the Quest header): your name,
-  email, member-since date and sign-in method; change your password, log out
-  or delete your account. See [Profile & account](#profile--account).
-- **Celebrations** across the app: a floating "+N XP", confetti and a dialog
-  on level-up, and toasts when you unlock an achievement. They also show on
-  the Projects screens and the calendar (and its session sheet) when you
-  finish a plan task, attend a session or set a goal to done.
+- **Game layer (hidden)**: the Quest tab, level chip, XP floats, confetti
+  and achievement toasts were removed in Release A. The game engine still
+  runs and syncs (XP ledger, achievements; see [Game rules](#game-rules)),
+  so the layer can come back without losing history. Old `/quest` links
+  open Today. Only the mascot remains, on the splash and login screens.
+- **Quotes (off the first-run path)**: the Quote of the day card, the
+  signed-out quote screen and the Daily quote widget are retired. **Saved
+  quotes** (`/quotes/saved`, Profile → Inspiration) still lists the quotes
+  you loved, and the Quotes screen (`/quotes`) is still routed. Old `/quote`
+  and `perseveo://quotes` links open Today. See [Quotes](#quotes).
+- **Profile** (`/profile`, the person icon at the top of Today): your
+  name, email, member-since date and sign-in method; Saved quotes; Settings
+  (the "Notifications" row); change your password, log out or delete your
+  account. See [Profile & account](#profile--account).
 - **Reminders**: notifications at each habit's reminder time, following its
-  schedule, with rotating fun messages.
-- **Projects notifications**: a nudge when a time block session starts, as a
-  goal's deadline approaches, and the day before a plan task is due. Each
-  type can be switched off in **Settings** (Profile → Notifications). See
-  [Projects notifications](#projects-notifications).
+  schedule, with rotating messages.
+- **Projects notifications**: 15 minutes before each time block session
+  and at its start (with **Start focus**), "Block done" when a focus
+  session ends, as a goal's deadline approaches, and the day before a plan
+  task is due. Each type can be switched off in **Settings** (Profile →
+  Notifications). See [Projects notifications](#projects-notifications).
+- **Home-screen widgets** (iOS and Android): Today's habits, Work split
+  and **Focus** (the running timer's countdown, or the next block). See
+  [Home-screen widgets](#home-screen-widgets).
 - **Offline-first sync**: everything works offline; when signed in and
-  online, habits, check-ins and the game state sync with your account in the
-  background (☁️ badge in the Habits header, "Sync now" on the Quest tab).
-  See [Sync](#sync).
-- **Light and dark mode** follow the system setting. Bright palette, rounded
-  shapes, Fredoka headings and Nunito body text.
+  online, habits, check-ins, the game state and the Projects records
+  (including focus sessions, session overrides and goal profiles) sync
+  with your account in the background (the ☁️ indicator in the Today
+  header; tap it to sync now). See [Sync](#sync).
+- **Light and dark mode** follow the system setting (the status bar
+  follows too). Bright palette, rounded shapes, Fredoka headings and Nunito
+  body text.
 
-Checking in works the same way on every screen (Habits, Details, Calendar).
-Each one calls `HabitService.toggleCompletion`, so streaks, XP, level,
-achievements and calendar markers stay in sync whichever screen you use.
+Checking in works the same way on every screen (Today, All habits,
+Details, Week › Month, the widget). Each one calls
+`HabitService.toggleCompletion`, so streaks, the (hidden) XP and calendar
+markers stay in sync whichever screen you use.
 
 ## Recurrence types
 
@@ -147,6 +208,11 @@ on never breaks a streak. Today (or the current week) adds to the streak once
 it's done, but can't break the streak before it is over.
 
 ## Game rules
+
+> **Hidden in Release A.** No screen shows XP, levels, titles or
+> achievements any more, and there are no celebrations. The engine below
+> still runs and syncs, so nothing is lost if the layer comes back
+> ([lib/features/game/README.md](lib/features/game/README.md)).
 
 **XP**
 - **Check-in**: 10 XP, plus a **streak bonus** of +1 per streak day (or week),
@@ -206,7 +272,7 @@ costs 100, 2→3 costs 200, and so on). Level *L* starts at 50·L·(L−1) total
 | Sharpshooter 🏹 | 5 goals done |
 | Mission Complete 🏆 | a project with at least one goal and every goal done |
 
-Locked badges show a hint on the Quest tab. The achievement ids
+(The Quest tab that showed them is gone.) The achievement ids
 `first_target_done` and `targets_5` predate the goals rename and are kept, so
 badges already earned stay earned.
 
@@ -311,21 +377,23 @@ key bypasses all of that and must **never** be put in the app, in
 
 ### Feature flags
 
-Unfinished features merge into main behind compile-time flags in
+Features merge into main behind compile-time flags in
 [`lib/core/config/feature_flags.dart`](lib/core/config/feature_flags.dart),
-one per implementation-plan phase. **Every flag is off by default**
-(release and debug alike), so users never see half-built work. Turn them
-on for a local run with `--dart-define` (`true`, `1`, `yes` or `on`):
+one per implementation-plan phase. The **Release A** flags are **on by
+default** (release and debug alike, `FeatureFlags.releaseA`); `paywall`
+and `ai` stay **off** unless turned on, so half-built work never reaches
+users. Set a flag with `--dart-define` (`true`, `1`, `yes` or `on`; `false`,
+`0`, `no` or `off` turns a Release A flag off):
 
-| Define | Flag | Feature |
-|---|---|---|
-| `FF_FOCUS_TIMER` | `focusTimer` | Focus timer, its reminders and widget |
-| `FF_MISSED_BLOCK` | `missedBlock` | The missed-block path |
-| `FF_ONBOARDING` | `onboarding` | Onboarding |
-| `FF_GOAL_HABITS` | `goalHabits` | Habits linked to goals (docs/PROJECTS.md "Habits for a goal"; turning it on runs the one-off consistent actions → habits migration) |
-| `FF_PAYWALL` | `paywall` | Paywall and paid plans |
-| `FF_AI` | `ai` | AI breakdown and review |
-| `FF_ALL` | all of the above | Every flag on (an explicit `FF_X=false` still wins) |
+| Define | Flag | Default | Feature |
+|---|---|---|---|
+| `FF_FOCUS_TIMER` | `focusTimer` | on | Focus timer, its reminders (15-minute lead, Start focus) and widget |
+| `FF_MISSED_BLOCK` | `missedBlock` | on | The missed-block path ("Plans change" sheet) |
+| `FF_ONBOARDING` | `onboarding` | on | The guided setup (`/welcome`) |
+| `FF_GOAL_HABITS` | `goalHabits` | on | Habits linked to goals (docs/PROJECTS.md "Habits for a goal"; with it on, the app runs the one-off consistent actions → habits migration at start) |
+| `FF_PAYWALL` | `paywall` | off | Paywall and paid plans (not built; nothing reads it yet) |
+| `FF_AI` | `ai` | off | AI breakdown and review (not built; nothing reads it yet) |
+| `FF_ALL` | all of the above | off | Every flag on (an explicit `FF_X=false` still wins) |
 
 ```sh
 flutter run --dart-define=FF_FOCUS_TIMER=true
@@ -337,15 +405,15 @@ flutter run --dart-define-from-file=env/local.json
 
 Code reads them through `featureFlagsProvider` (override it in tests, e.g.
 `featureFlagsProvider.overrideWithValue(FeatureFlags.all)`), or
-`FeatureFlags.current` where there is no `ref`. Never turn a flag on in a
-release build until the feature is finished.
+`FeatureFlags.current` where there is no `ref`. Never turn `FF_PAYWALL` or
+`FF_AI` on in a release build until the feature is finished.
 
 **Session storage**: the session (access + refresh token) is kept with
 `flutter_secure_storage`: Keychain on iOS, Keystore-backed encrypted
 preferences on Android, and on web an encrypted value in `localStorage`
 (WebCrypto, which needs `https://` or `localhost`). The access token is
 refreshed about 60 s before it expires, and once on any `401` response.
-Logging out (Quest tab) clears the stored session; the habits stored on the
+Logging out (Profile) clears the stored session; the habits stored on the
 device are kept (see [Sync](#sync) for what happens when another account
 signs in).
 
@@ -356,6 +424,12 @@ signs in).
   fire a few minutes late. Reminders are restored after a reboot.
 - **iOS**: asks for alert/badge/sound permission the first time a habit has a
   reminder. Reminders also show while the app is in the foreground.
+- **Permission and the guided setup** (both platforms): an account that
+  goes through the guided setup is asked on its last step ("Two reminders
+  per block": 15 minutes before, and at the start with Start focus); after
+  that answer the Projects notifications never ask again on their own.
+  Other accounts are asked when the first Projects reminder is scheduled.
+  Starting a focus session asks once too (for "Block done").
 - **Web (limitation)**: browsers can't schedule notifications for a closed
   page without a push server, so **web reminders only work while the app is
   open in a tab**. When a reminder is due, the app shows an in-app banner,
@@ -441,13 +515,19 @@ Perseveo shows small Google AdMob banners on iOS and Android
 
 ### Where ads appear
 
-- **Habits list**: one inline ad after the 3rd habit card, then after every 6
-  more (9th, 15th, ...), counted across *Today* and *Other habits*. With 1-2
-  habits, one ad at the end of the list; none when the list is empty.
-  Archived habits get no ads. Ads always sit between whole cards, so never
-  between a card and its check-in button.
+Ads are for **free accounts** (`Entitlements.showAds`); in Release A every
+account is free, so everyone on iOS and Android sees them.
+
+- **Today tab**: one inline ad between today's habit cards, after the 3rd,
+  then after every 6 more (9th, 15th, ...), counted across the goal groups.
+  With 1-2 habits, one ad after the last one; none when no habit is due.
+  Ads always sit between whole cards, so never between a card and its
+  check-in button. (`AdPlacement.habitsList`; the All habits list at
+  `/habits` has no ads.)
 - **Habit details**: one ad under the monthly calendar, above the actions.
-- **Nowhere else**: never on login, profile, splash, create or edit screens.
+- **Nowhere else**: never on login, splash, profile, settings, create or
+  edit screens, the guided setup, the focus timer, the Week tab or the
+  Goals screens.
 
 Each ad sits in a rounded frame about 85% as wide as a habit card, centred,
 with a small "Ad" label. Banners load lazily (when the slot is first laid
@@ -673,12 +753,15 @@ in the app. The built-in email provider sends only a few emails per hour.
 
 ## Profile & account
 
-Tap the avatar (your initials) at the top right of the Quest tab to open
+Tap the person icon at the top right of the Today tab to open
 `/profile` (`lib/features/profile/`). The Logout button lives there too,
 behind a confirmation.
 
 - **Settings** (🔔 Notifications → `/profile/settings`): the Projects
-  notification toggles (see [Projects notifications](#projects-notifications)).
+  notification toggles (see [Projects notifications](#projects-notifications)),
+  the Android exact-alarm warning row, **Your data → Export my plan**
+  ([docs/EXPORT.md](docs/EXPORT.md)) and, when Google's consent tool asks
+  for one, the ad privacy options entry.
 - **Header**: avatar initials (from the display name, else the email), the
   display name with an inline ✏️ edit (trimmed, 1–50 characters), and the
   email.
@@ -691,8 +774,13 @@ behind a confirmation.
   existing sessions when the password changes, so the app signs in again with
   the new password straight away.
 - **Danger zone → Delete account**: a dialog explains what goes, and you must
-  type `DELETE`. The server deletes your check-ins, habits, game state and
-  profile, then the auth user. The app then wipes everything it keeps on the
+  type `DELETE`. The server deletes your focus sessions, session overrides,
+  goal profiles, session marks, plan tasks, consistent actions, time
+  blocks, goals, projects, check-ins, habits, game state and profile, then
+  the auth user (`USER_TABLES` in
+  `supabase/functions/_shared/supabase_account.ts`; the three Release A
+  tables only once that backend is deployed). The dialog's wording still
+  talks about habits, XP and achievements only. The app then wipes everything it keeps on the
   device (habits, check-ins, game state, sync queue, sync cursors and the
   owner marker), cancels scheduled reminders, clears the session and shows
   "Your account was deleted" on the login screen. Offline, the dialog says
@@ -722,21 +810,22 @@ Code: `lib/features/quotes/`, model `lib/data/models/quote.dart`, client
 `lib/data/remote/*quotes_api.dart`. Backend: the `quotes` and `quote-loves`
 Edge Functions (contract in [supabase/API.md](supabase/API.md#quotes)).
 
-- **Quote of the day** card at the top of the Habits tab (under the
-  greeting and progress), with a heart toggle. It is fetched with
+**Release A: quotes are off the first-run path.** The Quote of the day
+card (Habits tab), the signed-out public quote screen (`/quote`) and the
+Daily quote widget are retired; `/quote` and `perseveo://quotes` open
+Today. What remains: **Saved quotes** from Profile → Inspiration, the
+Quotes screen route, the providers and cache below, and the backend
+functions (old app versions still use them). Today's quote is still
+fetched for the widget snapshot's `quote` field (kept for format
+compatibility).
+
+- **Quote of the day** (`todayQuoteProvider`): fetched with
   `GET /quotes?date=yyyy-MM-dd` for the **local** calendar day
-  (`todayProvider` + `dateKey`), so it changes at local midnight (the app
-  shell refreshes `todayProvider` on resume). When the server has a quote
-  scheduled that day it is returned; otherwise the server picks a fallback
-  deterministically, so everyone sees the same quote. No quotes at all (404):
-  the card is hidden.
-- **Signed out** (e.g. after tapping the Daily quote widget): the public
-  quote screen `/quote`, the only route the auth gate allows signed out,
-  shows today's quote (`GET /quotes` with no `Authorization` header,
-  cached on the device). Back goes to the login screen. The heart sends the
-  user to login and, after signing in, back to the Quotes screen with the
-  quote saved. Details: [docs/WIDGETS.md](docs/WIDGETS.md#signed-out-the-daily-quote-widget-still-shows-the-quote).
-- **Quotes screen** (`/quotes`, tap the card): today's quote and the
+  (`todayProvider` + `dateKey`), so it changes at local midnight. When the
+  server has a quote scheduled that day it is returned; otherwise the
+  server picks a fallback deterministically, so everyone sees the same
+  quote. No card shows it any more.
+- **Quotes screen** (`/quotes`, no longer linked from Today): today's quote and the
   scheduled quotes of the past 30 local days (`GET /quotes?from=&to=`,
   newest first; days without a scheduled quote are not listed), each with a
   heart. Pull to refresh. Links to Saved quotes (♥ in the app bar and a
@@ -758,9 +847,18 @@ Edge Functions (contract in [supabase/API.md](supabase/API.md#quotes)).
 
 ## Home-screen widgets
 
+Three widgets on iOS and Android: **Today's habits** (what the Today tab
+lists: today's habits of the active goals plus the unlinked ones, with
+check-off), **Work split** (the week's blocks) and **Focus** (the running
+focus session's countdown, frozen while paused, or the next block; tap
+opens `/focus`). The **Daily quote** widget is retired: a placed one shows
+"This widget is retired" and opens the app; Android hides it from the
+picker, iOS lists it as "Daily quote (retired)". Release A summary:
+[docs/WIDGETS.md › Release A](docs/WIDGETS.md#release-a-implementation-plan-phase-4).
+
 The Dart widget bridge (`lib/features/widgets_bridge/`, package
-`home_widget`) writes a snapshot of today's due habits and today's quote
-to shared storage (App Group `group.ro.csm.perseveo` on iOS,
+`home_widget`) writes a snapshot of today's habits, the focus state and
+today's quote to shared storage (App Group `group.ro.csm.perseveo` on iOS,
 `HomeWidgetPreferences` on Android), refreshes the widgets, and applies
 check-offs made on a widget through `HabitService`, so XP, streaks and sync
 stay correct. Widget check-offs are queued by home_widget's background
@@ -769,16 +867,21 @@ it is running. It does nothing on web. The contract for the native widgets
 (keys, JSON, widget names, deep links, toggle mechanism) is in
 [docs/WIDGETS.md](docs/WIDGETS.md).
 
-**Work split widget (in progress).** The app also writes a second snapshot,
+**Work split widget.** The app also writes a second snapshot,
 `hq_widget_worksplit_v1`: the project sessions (time, project, colour,
-label, attended) and goal deadlines of this and next week and month, so a
+label, attended) and goal deadlines of this and next week and month, so the
 "Work split" widget can show Today, Week or Month and roll over at midnight
 on its own. Its taps use `perseveo://calendar/work-split?date=yyyy-MM-dd`
-(Calendar on the Work split view for that week) and
-`perseveo://projects/<id>`. The Dart side and the contract are done
-([docs/WIDGETS.md › Work split widget](docs/WIDGETS.md#work-split-widget));
-the native widgets (`WorkSplitWidgetReceiver` on Android, kind
-`WorkSplitWidget` on iOS) are built separately.
+(the Week tab on that week, `/week?date=`) and
+`perseveo://projects/<id>`
+([docs/WIDGETS.md › Work split widget](docs/WIDGETS.md#work-split-widget);
+native: `WorkSplitWidgetReceiver` on Android, kind `WorkSplitWidget` on
+iOS).
+
+**Focus widget.** Reads the `focus` object of the main snapshot (snapshot
+version 2), rewritten on every focus event; the countdown ticks natively
+(a RemoteViews `Chronometer` on Android, `Text(timerInterval:)` on iOS) with
+no app running ([docs/WIDGETS.md › Focus widget](docs/WIDGETS.md#focus-widget)).
 
 ### Android widgets
 
@@ -1152,10 +1255,16 @@ truth, the UI only ever reads and writes hive, and it never waits for the
 network. When signed in and online, changes are exchanged with the Supabase
 Edge Functions in the background.
 
-What syncs: habits, check-ins, the game state, and the **Projects** records
-(projects, goals, plan tasks, time blocks, consistent actions and session
-marks; see docs/PROJECTS.md and supabase/API.md "Projects"). Projects follow
-exactly the same rules as habits below. The first Projects backend (targets)
+What syncs: habits (with their optional `goalId`), check-ins, the game
+state, and the **Projects** records (projects, goals, plan tasks, time
+blocks, consistent actions, session marks and, since Release A, **focus
+sessions**, **session overrides** and **goal profiles**; see
+docs/PROJECTS.md and supabase/API.md "Projects"). Projects follow exactly
+the same rules as habits below. **The Release A backend is not deployed
+yet**: the `focus_sessions`, `session_overrides` and `goal_profiles`
+migrations and the `focus-sessions`, `session-overrides` and
+`goal-profiles` functions (and `habits.goal_id`) exist as code only, so
+syncing those records fails until the deploy (expected, not a bug). The first Projects backend (targets)
 went live on `fwikodmrfoorbstmkedx` on **2026-11-18**; the goals / time
 blocks rework (migration `20261127120000_goals_time_blocks.sql`, functions
 `goals` and `time-blocks`, new `consistent-actions`) is **live since
@@ -1174,8 +1283,8 @@ blocks rework (migration `20261127120000_goals_time_blocks.sql`, functions
   never see them. Un-checking keeps the check-in record with
   `completed: false` so the un-check syncs too.
 - **Projects** records (`Project`, `Goal`, `PlanTask`, `TimeBlock`,
-  `ConsistentAction`, `SessionMark`) carry the same `updatedAt` /
-  `deletedAt`. Deleting a project, goal, task, time block or consistent
+  `ConsistentAction`, `SessionMark`, `FocusSession`, `SessionOverride`,
+  `GoalProfile`) carry the same `updatedAt` / `deletedAt`. Deleting a project, goal, task, time block or consistent
   action tombstones it **and its children** (the server does not cascade soft deletes); un-marking a
   session keeps the mark with `attended: false`.
 - **Upgrading**: data written by the previous version is still readable.
@@ -1202,7 +1311,8 @@ queue survives restarts. Data applied from the server is never queued.
 start when signed in, login, regaining connectivity (connectivity_plus plus a
 cheap reachability probe of `{SUPABASE_URL}/auth/v1/health`; the probe is
 skipped on web), app resume, local changes (debounced 3 s), and the manual
-**Sync now** button (Quest tab, or tap the ☁️ badge in the Habits header).
+**Sync now** (tap the ☁️ indicator in the Today header; the Quest tab's
+Sync now card went with the game UI).
 It never syncs while signed out. Network/server errors retry with
 exponential backoff (5 s doubling up to 5 min); a `429 rate_limited` also
 holds the automatic triggers (local changes, connectivity, resume) until
@@ -1371,20 +1481,30 @@ lib/
     sync/                 SyncQueue (pending changes), SyncMeta (owner, cursors), StringStore
   domain/                 pure Dart: recurrence, streaks, HabitService, Riverpod providers
   features/
-    habits/               Habits tab + create/edit form
+    today/                Today tab (home): next block, tasks due, today's habits
+    habits/               All habits list (/habits) + create/edit form
     habit_details/        details screen
-    calendar/             Calendar tab
-    quest/                Quest tab (with logout)
-    quotes/               Quote of the day card, Quotes + Saved quotes screens, quote
-                          providers and the quotes_cache device cache
+    calendar/             Week tab (/week): work split week + month grid
+    projects/             Goals tab, project/goal screens, time blocks, sessions,
+                          missed-block sheet (docs/PROJECTS.md)
+    projects/notifications/  Projects notifications: planner, controller, toggles
+    focus/                focus timer: FocusSession, FocusService, /focus (docs/FOCUS.md)
+    onboarding/           guided setup /welcome, GoalProfile, draft store
+    goal_habits/          habits linked to goals: grouping, archiver, migration
+    export/               Export my plan (JSON + Markdown, docs/EXPORT.md)
+    entitlements/         Entitlements (free plan: ads on, AI off)
+    ads/                  AdMob banners, consent (UMP + ATT), AdSlot
+    quotes/               Quotes + Saved quotes screens, quote providers and the
+                          quotes_cache device cache (card retired)
+    profile/              Profile (account, logout, delete account)
     auth/                 login/register screen, splash, AuthController (session,
                           refresh), SessionStore (flutter_secure_storage)
-    game/                 game engine (XP ledger, levels, achievements) + celebration UI
-    notifications/        reminder planning + mobile / web / no-op schedulers
-    projects/notifications/  Projects notifications: planner, controller, toggles
-    settings/             Settings screen (Projects notification toggles)
+    game/                 game engine (XP ledger, levels, achievements); UI hidden
+    notifications/        reminder planning, notification taps + mobile / web / no-op schedulers
+    settings/             Settings screen (notification toggles, exact alarms, Your data)
+    widgets_bridge/       home-screen widget snapshot + links (docs/WIDGETS.md)
     sync/                 SyncEngine (push / pull / merge), SyncController (triggers,
-                          backoff, status), connectivity, indicator + "Sync now" UI
+                          backoff, status), connectivity, sync indicator
 ```
 
 How data flows:
@@ -1395,9 +1515,15 @@ How data flows:
     │ watch habitsProvider / completionsProvider   ├──────────► GameEngine ──► GameRepository (hive_ce)
     │ (streams from the repository)                │               │ stateChanges / events
     └──────────────────────────────────────────────┘               ▼
-                                         gameProfileProvider (Quest tab, level chip),
-                                         gameEventsProvider (celebrations)
+                                         gameProfileProvider, gameEventsProvider
+                                         (no UI reads them in Release A)
                                    habitChanges ─► NotificationsController ─► scheduler
+
+ Project screens / wizard ──► ProjectService ──► ProjectRepository (hive_ce)
+ Focus screen ──────────────► FocusService ───┘   │ changes / remoteChanges
+                                                  ├─► ProjectNotificationsController ─► scheduler
+                                                  ├─► WidgetBridge (snapshots)
+                                                  └─► GameEngine (XP ledger)
 ```
 
 - **State**: Riverpod 3. The repository exposes streams of habits and
@@ -1408,10 +1534,12 @@ How data flows:
 - **Game engine**: pure Dart. It subscribes to those events, keeps its own
   persisted state (XP ledger, achievements, stats) and publishes profile
   updates and celebration events.
-- **Navigation**: go_router with a `StatefulShellRoute` for the three tabs.
-  `/habits/new`, `/habits/:id` and `/habits/:id/edit` are full-screen routes
-  pushed above the bottom bar, so the back button returns to the screen you
-  came from.
+- **Navigation**: go_router with a `StatefulShellRoute` for the three tabs
+  (Today `/today`, Week `/week`, Goals `/projects`). `/habits`,
+  `/habits/new`, `/habits/:id`, `/habits/:id/edit`, `/focus`, `/welcome`
+  and `/profile` are full-screen routes pushed above the bottom bar, so the
+  back button returns to the screen you came from. `/calendar` redirects to
+  `/week`, `/quest` and `/quote` to `/today`.
 - **Notifications** live behind a `NotificationScheduler` interface, with
   mobile, web, no-op and fake (test) implementations.
 
@@ -1423,23 +1551,28 @@ More detail: [ARCHITECTURE.md](ARCHITECTURE.md),
 
 `flutter test` runs unit tests (recurrence, streaks, the service, game rules
 and engine, reminder planning), widget tests for every screen, and end-to-end
-flow tests in `test/flows/`. The flow tests cover: create a habit → check in →
-XP and streak update; checking in from the calendar or details shows up on the
-Habits screen and in the Quest profile; un-checking takes the XP back.
+flow tests in `test/flows/` (check-in flows across screens and the game
+engine).
+
+Release A features have their own folders: `test/features/today/`,
+`test/features/focus/` (rules, model, `FocusService` with a fake clock and
+`FakeNotificationScheduler`, the screen), `test/features/onboarding/`
+(goal profile, block proposal, the wizard), `test/features/export/`, the
+missed-block sheet and session overrides in `test/features/projects/`, and
+the goal habits in `test/features/goal_habits/`. Features under a flag are
+tested with `featureFlagsProvider` overridden.
 
 Projects XP is tested in `test/features/game/project_xp_test.dart` (amounts,
 keys, merge/JSON, task / session / goal grants and undo, toggling nets 0,
-deletions, the project achievements, sync reconciliation) and
-`test/features/projects/project_celebrations_test.dart` ("+N XP" and
-achievement toasts on project details, the goal editor, the calendar and
-its session sheet).
+deletions, the project achievements, sync reconciliation). The celebration
+UI tests were removed with the game UI.
 
 Quotes are tested against `FakeQuotesApi` (deterministic fallback, history
 without future days, idempotent loves, injected failures, `pause` to observe
 optimistic updates): `test/data/remote/quotes_api_test.dart` (HTTP requests
 and parsing), `test/features/quotes/quotes_providers_test.dart` (local day,
 offline cache, owner switch, optimistic love and rollback) and
-`test/features/quotes/quotes_screens_test.dart` (card, Quotes screen, Saved
+`test/features/quotes/quotes_screens_test.dart` (Quotes screen, Saved
 screen, Profile link, rollback snackbar, offline, no ads).
 
 Sync is tested in `test/features/sync/` against `FakeHabitQuestApi` (which

@@ -16,7 +16,12 @@ Native code must use exactly these values. The package is
   active goals (live, not done, project not archived) plus the habits "Not
   linked to a goal" (`todayHabits` in `lib/features/today/today.dart`,
   applied by `WidgetBridge.buildCurrentSnapshot`; the upcoming days too).
-- **Work split** and **Focus** are unchanged.
+- **Work split** is unchanged. **Focus** (new in Release A, phase 1) shows
+  the running focus session's countdown or the next block; the focus timer
+  flag is on by default, so the `focus` object is filled for every
+  signed-in user.
+- **Widgets users can add:** Today's habits, Work split, Focus. Tapping
+  Focus opens `/focus`.
 - **Daily quote is retired.** It stays registered so a widget already placed
   keeps rendering, but shows a static "This widget is retired" card that
   opens the app (`perseveo://open`) and reads no data. Android hides it from
@@ -338,12 +343,19 @@ built on this Mac):
 
 | URI | Effect when it opens the app |
 |---|---|
-| `perseveo://open` | Habits tab (header taps, "Open Perseveo" state) |
-| `perseveo://quotes` | Quotes screen (Daily quote widget tap); signed out, the public quote screen `/quote` |
-| `perseveo://calendar/work-split?date=yyyy-MM-dd` | Calendar tab on the **Work split** view, on the ISO week of `date` (Work split widget: a day or the header). Missing or invalid `date` (strict `yyyy-MM-dd`, e.g. `2026-02-30` is invalid): this week. In-app route: `/calendar?view=workSplit&date=…`. |
-| `perseveo://projects/<projectId>` | The project's details, stacked on the Projects list (Back returns to the list). Work split widget: a session tap. An unknown id shows the screen's "Project not found" state. `perseveo://projects` alone: the Projects list. |
-| `perseveo://focus` | The focus timer, `/focus` (Focus widget tap): the running or paused session, or its calm empty state. Other paths under `focus` (e.g. the Reminders task's `/start`) are not handled here. |
-| `perseveo://widget/toggle?habitId=<id>` | Toggles today's check-in of `<id>` through `HabitService.toggleCompletion`, then shows the Habits tab. Use this as the fallback on iOS < 17. Duplicate deliveries within 3 s are ignored. |
+Release A targets (see [Release A](#release-a-implementation-plan-phase-4)
+above; the paragraph after the table describes the older Habits/Quotes
+stack):
+
+| URI | Effect when it opens the app |
+|---|---|
+| `perseveo://open` | Today tab, `/today` (header taps, "Open Perseveo" state, the retired Daily quote widget) |
+| `perseveo://quotes` | Today tab (the Quotes card and widget are retired) |
+| `perseveo://calendar/work-split?date=yyyy-MM-dd` | Week tab on the work split, on the ISO week of `date` (Work split widget: a day or the header). Missing or invalid `date` (strict `yyyy-MM-dd`, e.g. `2026-02-30` is invalid): this week. In-app route: `/week?date=…`. |
+| `perseveo://projects/<projectId>` | The project's details, stacked on the Goals list (Back returns to the list). Work split widget: a session tap. An unknown id shows the screen's "Project not found" state. `perseveo://projects` alone: the Goals list. |
+| `perseveo://focus` | The focus timer, `/focus` (Focus widget tap): the running or paused session, or its calm empty state. |
+| `perseveo://focus/start?block=<timeBlockId>&date=<yyyy-MM-dd>` | `/focus/start` for that block session (the same target as the start reminder's **Start focus** action). |
+| `perseveo://widget/toggle?habitId=<id>` | Toggles today's check-in of `<id>` through `HabitService.toggleCompletion`, then shows the Today tab. Use this as the fallback on iOS < 17. Duplicate deliveries within 3 s are ignored. |
 
 **Each link is consumed exactly once.** The app maps it to one navigation
 that keeps the Habits tab underneath (`perseveo://quotes` → `/habits/quotes`,
@@ -599,7 +611,7 @@ bridge, one more field). Tap anywhere: `perseveo://focus` → `/focus`
 
 | Field | Meaning |
 |---|---|
-| `enabled` | `FeatureFlags.focusTimer`. `false`: `session` is `null` and `next` empty, so the widget shows its empty state ("No next block"). The widget is registered either way. |
+| `enabled` | `FeatureFlags.focusTimer` (on by default in Release A). `false`: `session` is `null` and `next` empty, so the widget shows its empty state ("No next block"). The widget is registered either way. |
 | `uri` | `perseveo://focus`, the tap target. |
 | `session` | The running or paused focus session (`FocusService.active`), or `null`. |
 | `session.label` / `.project` | The block label (else the project name) / the project name, cut to 40 characters. `projectId`, `timeBlockId`, `date` (`yyyy-MM-dd`) and `id` identify it. |
@@ -674,8 +686,10 @@ the `focus` object as they found it.
 > (`widget_focus_test.dart`, the "focus widget" group of
 > `widget_bridge_test.dart`) and the Android unit tests; no phone or
 > simulator was used. To check: place the widget, start a focus session in
-> the app (with `FF_FOCUS_TIMER=true`), leave the app; the countdown must
-> tick, freeze on pause, and switch to the next block at the planned end.
+> the app (the focus timer is on by default since Release A), leave the
+> app; the countdown must tick, freeze on pause, and switch to the next
+> block at the planned end. The Release A device checks (a separate task)
+> cover this; update this note with their result.
 
 ## Check-off from a widget (interactive, app not opened)
 
