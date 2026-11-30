@@ -250,6 +250,9 @@ class MobileNotificationScheduler
         f.day,
         f.hour,
         f.minute,
+        // Kept: a focus session's end has seconds (focusNotificationTime);
+        // habit and block reminders are on whole minutes anyway.
+        f.second,
       ),
       notificationDetails: _detailsFor(r),
       androidScheduleMode: mode,

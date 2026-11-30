@@ -265,7 +265,10 @@ class _Running extends StatelessWidget {
           ),
           const SizedBox(height: 8),
           Text(
-            s.isPaused ? 'Paused' : 'Until ${_hhmm(s.plannedEnd)}',
+            // The same time the "Block done" notification is scheduled for.
+            s.isPaused
+                ? 'Paused'
+                : 'Until ${_hhmm(focusNotificationTime(s.plannedEnd))}',
             key: const ValueKey('focus-status'),
             style: muted,
           ),

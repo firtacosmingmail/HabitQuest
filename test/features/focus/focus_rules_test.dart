@@ -61,14 +61,20 @@ void main() {
     });
   });
 
-  test('focusNotificationTime rounds up to the next whole minute', () {
+  test('focusNotificationTime keeps the seconds (rounds up to the whole '
+      'second), so it stays in the minute /focus shows', () {
     expect(
       focusNotificationTime(DateTime(2026, 1, 5, 11)),
       DateTime(2026, 1, 5, 11),
     );
+    // The device test: "Until 23:43", posted 23:44:00. Now 23:43:20.
     expect(
-      focusNotificationTime(DateTime(2026, 1, 5, 10, 59, 1)),
-      DateTime(2026, 1, 5, 11),
+      focusNotificationTime(DateTime(2026, 11, 30, 23, 43, 20)),
+      DateTime(2026, 11, 30, 23, 43, 20),
+    );
+    expect(
+      focusNotificationTime(DateTime(2026, 1, 5, 10, 59, 1, 400)),
+      DateTime(2026, 1, 5, 10, 59, 2),
     );
   });
 

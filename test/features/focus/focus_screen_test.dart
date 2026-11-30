@@ -96,6 +96,19 @@ void main() {
     expect(scheduler.pending.keys, [kFocusNotificationId]);
   });
 
+  testWidgets('started mid-minute: "Until" and the Block done notification '
+      'agree (same minute, seconds kept)', (tester) async {
+    clock.now = focusMonday.add(const Duration(seconds: 20));
+    await pump(tester, '/focus/start?block=b1&date=2026-01-05');
+    await tester.pumpAndSettle();
+    final end = clock.now.add(const Duration(hours: 1));
+    expect(end.second, 20);
+    final fire = scheduler.pending[kFocusNotificationId]!.firstFire;
+    expect(fire, end);
+    String two(int v) => v.toString().padLeft(2, '0');
+    expect(text(status), 'Until ${two(fire.hour)}:${two(fire.minute)}');
+  });
+
   testWidgets('finish early after half the block marks it attended', (
     tester,
   ) async {

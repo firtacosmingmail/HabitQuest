@@ -27,12 +27,17 @@ abstract final class FocusAttendedRule {
 }
 
 /// The local notification time for a session ending at [plannedEnd]: the
-/// next whole minute (platform schedulers drop the seconds, which would
-/// fire it early).
+/// end itself, seconds kept (the mobile scheduler passes them on), rounded
+/// up to the whole second so it never fires before the countdown ends.
+///
+/// /focus shows the end as "Until HH:mm" of this same time (seconds
+/// dropped, like any clock), so the notification arrives within the minute
+/// shown. It used to round up to the next whole minute while the label
+/// rounded down: "Until 23:43", posted 23:44:00.
 DateTime focusNotificationTime(DateTime plannedEnd) {
   final l = plannedEnd.toLocal();
-  final floor = DateTime(l.year, l.month, l.day, l.hour, l.minute);
-  return floor == l ? floor : floor.add(const Duration(minutes: 1));
+  final floor = DateTime(l.year, l.month, l.day, l.hour, l.minute, l.second);
+  return floor == l ? floor : floor.add(const Duration(seconds: 1));
 }
 
 /// `mm:ss`, or `h:mm:ss` from an hour, for a countdown.
