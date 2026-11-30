@@ -49,6 +49,6 @@ class MainActivity : FlutterActivity() {
     }
 
     private companion object {
-        val WIDGET_HOSTS = setOf("open", "quotes", "widget", "calendar", "projects")
+        val WIDGET_HOSTS = setOf("open", "quotes", "widget", "calendar", "projects", "focus")
     }
 }

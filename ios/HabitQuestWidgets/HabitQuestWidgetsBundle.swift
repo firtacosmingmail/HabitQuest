@@ -31,6 +31,7 @@ struct HabitQuestWidgetsBundle: WidgetBundle {
     TodayHabitsWidget()
     DailyQuoteWidget()
     WorkSplitWidget()
+    FocusWidget()
   }
 }
 
@@ -40,5 +41,6 @@ struct HabitQuestWidgetsLegacyBundle: WidgetBundle {
     TodayHabitsWidget()
     DailyQuoteWidget()
     WorkSplitStaticWidget()
+    FocusWidget()
   }
 }

@@ -99,8 +99,8 @@ bad input throws `ArgumentError`.
 | `abandoned` | `abandon()` |
 | `synced` | A session arrived through sync, or a local wipe. Re-read `active`. |
 
-The **Timer widget** should refresh its snapshot on every event
-(`focusEventsProvider` or `service.events`).
+The **Timer widget** refreshes its snapshot on every event
+(`service.events`); see `docs/WIDGETS.md` › Focus widget.
 
 ## Notification
 

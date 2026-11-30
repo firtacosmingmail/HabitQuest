@@ -1,6 +1,6 @@
 /// Widget URIs (`perseveo://widget/toggle?habitId=`, `perseveo://quotes`,
 /// `perseveo://open`, `perseveo://calendar/work-split?date=`,
-/// `perseveo://projects/<id>`) → in-app behaviour.
+/// `perseveo://projects/<id>`, `perseveo://focus`) → in-app behaviour.
 library;
 
 import '../../core/router/app_routes.dart';
@@ -62,6 +62,14 @@ String? widgetDeepLinkLocation(Uri uri) {
       final segments = uri.pathSegments.where((s) => s.isNotEmpty).toList();
       if (segments.isEmpty) return AppRoutes.projects;
       return AppRoutes.projectDetails(Uri.encodeComponent(segments.first));
+    case WidgetConstants.focusHost:
+      // The Focus widget: `perseveo://focus` opens the timer screen (the
+      // running session, or its calm empty state). Other paths under this
+      // host are left to their own handlers.
+      if (uri.pathSegments.where((s) => s.isNotEmpty).isEmpty) {
+        return AppRoutes.focus;
+      }
+      return null;
   }
   return null;
 }

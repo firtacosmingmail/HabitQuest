@@ -2,7 +2,11 @@ import 'dart:convert';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:habit_quest/core/config/feature_flags.dart';
 import 'package:habit_quest/core/router/app_routes.dart';
+import 'package:habit_quest/features/focus/focus_providers.dart';
+import 'package:habit_quest/features/notifications/notifications_providers.dart';
+import 'package:habit_quest/features/notifications/scheduler/fake_notification_scheduler.dart';
 import 'package:habit_quest/data/remote/fake_auth_api.dart';
 import 'package:habit_quest/core/utils/dates.dart';
 import 'package:habit_quest/data/remote/fake_quotes_api.dart';
@@ -25,6 +29,7 @@ import 'package:habit_quest/features/widgets_bridge/work_split_snapshot.dart';
 
 import '../../helpers/fixtures.dart';
 import '../../helpers/test_app.dart';
+import '../focus/focus_test_helpers.dart';
 
 Future<void> settle() async {
   for (var i = 0; i < 5; i++) {
@@ -358,6 +363,73 @@ void main() {
       expect(s, isNotNull);
       expect(s!.state, WorkSplitState.ok);
       expect(s.days['2026-10-17']!.sessions.single.label, 'Draft');
+    });
+  });
+
+  group('focus widget', () {
+    ProviderContainer focusContainer(FeatureFlags flags) {
+      projectRepo = InMemoryProjectRepository(seed: focusSeed());
+      final c = ProviderContainer(
+        overrides: [
+          ...signedInOverrides(),
+          habitRepositoryProvider.overrideWithValue(repo),
+          clockProvider.overrideWithValue(() => now),
+          quotesApiProvider.overrideWithValue(FakeQuotesApi(now: () => now)),
+          widgetStoreProvider.overrideWithValue(store),
+          projectRepositoryProvider.overrideWithValue(projectRepo),
+          featureFlagsProvider.overrideWithValue(flags),
+          notificationSchedulerProvider.overrideWithValue(
+            FakeNotificationScheduler(),
+          ),
+        ],
+      );
+      addTearDown(c.dispose);
+      return c;
+    }
+
+    test('flag off: the focus object is disabled (no next block)', () async {
+      now = focusMonday;
+      final c = focusContainer(FeatureFlags.off);
+      await started(c);
+      final f = stored().focus!;
+      expect(f.enabled, isFalse);
+      expect(f.next, isEmpty);
+      expect(store.focusRefreshCount, greaterThan(0));
+    });
+
+    test('flag on: the next block, then the session on every FocusEvent; '
+        'only the Focus widget is refreshed', () async {
+      now = focusMonday; // Mon 5 Jan 2026 10:00, inside b1 (10:00–11:00)
+      final c = focusContainer(FeatureFlags.all);
+      await started(c);
+      expect(stored().focus!.session, isNull);
+      expect(stored().focus!.next.first.timeBlockId, 'b1');
+
+      final habitRefreshes = store.refreshCount;
+      final focusRefreshes = store.focusRefreshCount;
+      final service = c.read(focusServiceProvider);
+      await service.start(timeBlockId: 'b1', date: DateTime(2026, 1, 5));
+      await settle();
+      var f = stored().focus!;
+      expect(f.session!.timeBlockId, 'b1');
+      expect(f.session!.paused, isFalse);
+      expect(f.next.first.timeBlockId, 'b2');
+      expect(store.focusRefreshCount, focusRefreshes + 1);
+      expect(store.refreshCount, habitRefreshes);
+
+      now = now.add(const Duration(minutes: 5));
+      await service.pause();
+      await settle();
+      f = stored().focus!;
+      expect(f.session!.paused, isTrue);
+      expect(f.session!.remainingSeconds, 55 * 60);
+      expect(store.focusRefreshCount, focusRefreshes + 2);
+
+      await service.abandon();
+      await settle();
+      expect(stored().focus!.session, isNull);
+      expect(store.focusRefreshCount, focusRefreshes + 3);
+      expect(store.refreshCount, habitRefreshes);
     });
   });
 }
