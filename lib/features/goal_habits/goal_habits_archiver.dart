@@ -25,7 +25,8 @@ class GoalHabitsArchiver {
       if (e.kind != ProjectEntityKind.goal) return;
       final goal = e.goal;
       final previous = e.previous;
-      if (goal == null || !goalEnded(goal, previous is Goal ? previous : null)) {
+      if (goal == null ||
+          !goalEnded(goal, previous is Goal ? previous : null)) {
         return;
       }
       _pending = _pending.then((_) => archiveHabitsOf(goal.id));

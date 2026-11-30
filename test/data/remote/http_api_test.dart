@@ -40,6 +40,7 @@ final habitJson = {
   'archived': false,
   'updatedAt': '2026-10-07T09:15:00.000Z',
   'deletedAt': null,
+  'goalId': null,
 };
 
 final checkInJson = {

@@ -30,10 +30,7 @@ class HabitGoalGroup {
 /// "Not linked to a goal" group LAST. A habit whose goal is unknown here
 /// (deleted, or not synced yet) goes to the unlinked group, so every habit
 /// is in exactly one group.
-List<HabitGoalGroup> groupHabitsByGoal(
-  List<Habit> habits,
-  ProjectsData data,
-) {
+List<HabitGoalGroup> groupHabitsByGoal(List<Habit> habits, ProjectsData data) {
   final byGoal = <String, List<Habit>>{};
   final unlinked = <Habit>[];
   for (final h in habits) {
@@ -48,11 +45,13 @@ List<HabitGoalGroup> groupHabitsByGoal(
   final added = <String>{};
   void add(Goal g) {
     if (!byGoal.containsKey(g.id) || !added.add(g.id)) return;
-    groups.add(HabitGoalGroup(
-      goal: g,
-      project: data.project(g.projectId),
-      habits: byGoal[g.id]!,
-    ));
+    groups.add(
+      HabitGoalGroup(
+        goal: g,
+        project: data.project(g.projectId),
+        habits: byGoal[g.id]!,
+      ),
+    );
   }
 
   for (final p in data.projects) {
@@ -64,8 +63,10 @@ List<HabitGoalGroup> groupHabitsByGoal(
 }
 
 /// The live habits of [goalId] (archived ones included), in [habits] order.
-List<Habit> habitsOfGoal(List<Habit> habits, String goalId) =>
-    [for (final h in habits) if (h.goalId == goalId && !h.isDeleted) h];
+List<Habit> habitsOfGoal(List<Habit> habits, String goalId) => [
+  for (final h in habits)
+    if (h.goalId == goalId && !h.isDeleted) h,
+];
 
 /// Whether the change from [previous] to [goal] ENDS the goal for its
 /// habits: deleted, or newly marked done.

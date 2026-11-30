@@ -15,21 +15,20 @@ final goalHabitsEnabledProvider = Provider<bool>(
 
 /// The live habits of a goal (archived included), in habit order.
 final habitsOfGoalProvider = Provider.family<AsyncValue<List<Habit>>, String>(
-  (ref, goalId) => ref
-      .watch(habitsProvider)
-      .whenData((all) => habitsOfGoal(all, goalId)),
+  (ref, goalId) =>
+      ref.watch(habitsProvider).whenData((all) => habitsOfGoal(all, goalId)),
 );
 
 /// Active habits grouped by goal, "Not linked to a goal" last.
-final activeHabitGroupsProvider = Provider<AsyncValue<List<HabitGoalGroup>>>(
-  (ref) {
-    final habits = ref.watch(activeHabitsProvider);
-    final data = ref.watch(projectsDataProvider);
-    return habits.whenData(
-      (h) => groupHabitsByGoal(h, data.value ?? ProjectsData.empty),
-    );
-  },
-);
+final activeHabitGroupsProvider = Provider<AsyncValue<List<HabitGoalGroup>>>((
+  ref,
+) {
+  final habits = ref.watch(activeHabitsProvider);
+  final data = ref.watch(projectsDataProvider);
+  return habits.whenData(
+    (h) => groupHabitsByGoal(h, data.value ?? ProjectsData.empty),
+  );
+});
 
 /// Archives a goal's habits when the goal is deleted or finished; started
 /// by `GoalHabitsBootstrap` when the flag is on.
