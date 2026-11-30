@@ -20,6 +20,8 @@ import type {
   PlanTask,
   Project,
   SessionMark,
+  SessionOverride,
+  SessionOverrideKind,
   TimeBlock,
 } from "./types.ts";
 import {
@@ -35,6 +37,11 @@ import {
 
 export const GOAL_STATUSES: readonly GoalStatus[] = ["notStarted", "inProgress", "done"];
 export const FOCUS_OUTCOMES: readonly FocusOutcome[] = ["finished", "abandoned"];
+export const SESSION_OVERRIDE_KINDS: readonly SessionOverrideKind[] = [
+  "moved",
+  "shrunk",
+  "skipped",
+];
 /** Postgres `integer` range (plan task positions, consistent action sort orders). */
 export const MIN_POSITION = -2147483648;
 export const MAX_POSITION = 2147483647;
@@ -273,8 +280,14 @@ export function parseSessionMarkId(id: string): { timeBlockId: string; date: str
   return { timeBlockId: timeBlockId.toLowerCase(), date: d };
 }
 
-export function validateSessionMark(body: unknown, pathId?: string): SessionMark {
-  const b = requireObject(body, "SessionMark");
+/**
+ * The derived `<timeBlockId>|<date>` id of a session mark or session override;
+ * checks an optional body id and path id against it.
+ */
+function resolveSessionKey(
+  b: JsonObject,
+  pathId: string | undefined,
+): { id: string; timeBlockId: string; date: string } {
   const timeBlockId = uuidField(b, "timeBlockId");
   const d = date(b, "date");
   const expected = sessionMarkId(timeBlockId, d);
@@ -286,6 +299,12 @@ export function validateSessionMark(body: unknown, pathId?: string): SessionMark
       throw invalidInput(`id must be "<timeBlockId>|<date>" (expected "${expected}")`);
     }
   }
+  return { id: expected, timeBlockId, date: d };
+}
+
+export function validateSessionMark(body: unknown, pathId?: string): SessionMark {
+  const b = requireObject(body, "SessionMark");
+  const { id: expected, timeBlockId, date: d } = resolveSessionKey(b, pathId);
   return {
     id: expected,
     timeBlockId,
@@ -341,6 +360,52 @@ export function validateFocusSession(body: unknown, pathId?: string): FocusSessi
     endedAt,
     outcome: outcome as FocusOutcome | null,
     createdAt: timestamp(b, "createdAt"),
+    updatedAt: timestamp(b, "updatedAt"),
+    deletedAt: optionalTimestamp(b, "deletedAt"),
+  };
+}
+
+/**
+ * Mirrors the checks of public.session_overrides: `kind` is one of
+ * SESSION_OVERRIDE_KINDS; a "moved" override needs `newDate` and an "HH:mm"
+ * `startTime` < `endTime` (same format and rule as time blocks, no move
+ * across midnight); "shrunk" and "skipped" must not carry them (null or
+ * absent). `date` is the ORIGINAL day of the session (the key, with
+ * `timeBlockId`); the id is derived like session marks.
+ */
+export function validateSessionOverride(body: unknown, pathId?: string): SessionOverride {
+  const b = requireObject(body, "SessionOverride");
+  const key = resolveSessionKey(b, pathId);
+  const kind = b.kind;
+  if (!SESSION_OVERRIDE_KINDS.includes(kind as SessionOverrideKind)) {
+    throw invalidInput(`kind must be one of ${SESSION_OVERRIDE_KINDS.join(", ")}`);
+  }
+  let newDate: string | null = null;
+  let startTime: string | null = null;
+  let endTime: string | null = null;
+  if (kind === "moved") {
+    newDate = date(b, "newDate");
+    const { startTime: s, endTime: e } = b;
+    if (!isReminderTime(s)) throw invalidInput('startTime must be "HH:mm"');
+    if (!isReminderTime(e)) throw invalidInput('endTime must be "HH:mm"');
+    if (e <= s) throw invalidInput("endTime must be after startTime (no move across midnight)");
+    startTime = s;
+    endTime = e;
+  } else {
+    for (const field of ["newDate", "startTime", "endTime"]) {
+      if (b[field] !== undefined && b[field] !== null) {
+        throw invalidInput(`${field} must be null unless kind is moved`);
+      }
+    }
+  }
+  return {
+    id: key.id,
+    timeBlockId: key.timeBlockId,
+    date: key.date,
+    kind: kind as SessionOverrideKind,
+    newDate,
+    startTime,
+    endTime,
     updatedAt: timestamp(b, "updatedAt"),
     deletedAt: optionalTimestamp(b, "deletedAt"),
   };

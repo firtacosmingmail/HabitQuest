@@ -12,7 +12,7 @@ Base URL: `{SUPABASE_URL}/functions/v1/<name>`
 - Every request sends the header `apikey: <anon key>`.
 - Data endpoints (`habits`, `check-ins`, `game-state`, `projects`, `goals`,
   `time-blocks`, `plan-tasks`, `consistent-actions`, `session-marks`,
-  `focus-sessions`, `quotes`,
+  `focus-sessions`, `session-overrides`, `quotes`,
   `quote-loves`,
   `admin-quotes`, `admin-stats`)
   and `auth-logout` also
@@ -309,7 +309,8 @@ signs in again with the new password right after the `204`.
 
 Body: `{ "confirm": "DELETE" }` (exactly; anything else → `400 invalid_input`).
 
-- `204`: the caller's `focus_sessions`, `session_marks`, `plan_tasks`, `consistent_actions`,
+- `204`: the caller's `focus_sessions`, `session_overrides`, `session_marks`, `plan_tasks`,
+  `consistent_actions`,
   `time_blocks`, `goals`, `projects`, `check_ins`, `habits`, `game_state` and
   `profiles`
   rows are deleted (with their JWT, RLS, children first), then the auth user with
@@ -323,22 +324,25 @@ Body: `{ "confirm": "DELETE" }` (exactly; anything else → `400 invalid_input`)
 ## Projects
 
 The Projects feature (`docs/PROJECTS.md` is the data contract: field
-meanings, recurrence and overlap rules). Seven functions, one per entity,
+meanings, recurrence and overlap rules). Eight functions, one per entity,
 with **exactly the semantics of `habits` / `check-ins`**: same routes, LWW,
 tombstones, batch, delta pull and cursor, CORS, error shape and `401
 unauthorized` contract (JWT checked in code with `auth.getUser`). Tables:
 `projects`, `goals`, `time_blocks`, `plan_tasks`, `consistent_actions`,
-`session_marks`, `focus_sessions` (`migrations/20261114120000_projects.sql`,
+`session_marks`, `focus_sessions`, `session_overrides`
+(`migrations/20261114120000_projects.sql`,
 reworked by `migrations/20261127120000_goals_time_blocks.sql`;
-`focus_sessions` from `migrations/20261201120000_focus_sessions.sql`), RLS per `auth.uid()`, LWW
+`focus_sessions` from `migrations/20261201120000_focus_sessions.sql`;
+`session_overrides` from `migrations/20261202093000_session_overrides.sql`), RLS per `auth.uid()`, LWW
 SQL functions `upsert_<entity>`, `upsert_<entities>`, `soft_delete_<entity>`,
 `pull_<entities>` (SECURITY INVOKER).
 
 ```
 Project ─┬─ Goal ─┬─ PlanTask
          │        └─ ConsistentAction   (text items)
-         └─ TimeBlock ─┬─ SessionMark   (recurring blocks of time)
-                       └─ FocusSession  (focus timer runs)
+         └─ TimeBlock ─┬─ SessionMark      (recurring blocks of time)
+                       ├─ FocusSession     (focus timer runs)
+                       └─ SessionOverride  (moved / shrunk / skipped sessions)
 ```
 
 | Function | Resource | Id | List filter |
@@ -350,6 +354,7 @@ Project ─┬─ Goal ─┬─ PlanTask
 | `consistent-actions` | ConsistentAction | UUID | `?goalId=<uuid>` |
 | `session-marks` | SessionMark | `<timeBlockId>\|<yyyy-MM-dd>` | `?timeBlockId=<uuid>` |
 | `focus-sessions` | FocusSession | UUID | `?timeBlockId=<uuid>` |
+| `session-overrides` | SessionOverride | `<timeBlockId>\|<yyyy-MM-dd>` | `?timeBlockId=<uuid>` |
 
 **Rework of 2026-11-27 (breaking).** `targets` was renamed `goals` (the
 function `/targets` is **removed**: old app builds calling it get `404`);
@@ -386,15 +391,16 @@ Routes, for each function `<f>` (see [Function `habits`](#function-habits)):
   undelete by writing `deletedAt: null` with a newer `updatedAt`.
 - Responses carry exactly the contract JSON of `docs/PROJECTS.md` (camelCase,
   UTC timestamps with milliseconds, `yyyy-MM-dd` dates, `HH:mm` times,
-  `null` fields sent as `null`), plus the derived `id` on session marks.
+  `null` fields sent as `null`), plus the derived `id` on session marks and
+  session overrides.
 - **Parent before child.** A goal or a time block needs its project on the
-  server, a plan task or consistent action its goal, a session mark its time
-  block (a tombstoned parent counts). Otherwise `409 parent_not_found`, with
+  server, a plan task or consistent action its goal, a session mark, focus
+  session or session override its time block (a tombstoned parent counts). Otherwise `409 parent_not_found`, with
   a message such as "The project of this time block does not exist on the
   server; push the project first" (a batch is one transaction: nothing is
   written). Push projects → goals and time blocks → plan tasks, consistent
-  actions, session marks and focus sessions. A focus session needs its time
-  block.
+  actions, session marks, focus sessions and session overrides. A focus
+  session or session override needs its time block.
 - The server does **not** cascade soft deletes: the app tombstones the
   children itself (`docs/PROJECTS.md`) and pushes every tombstone. Hard
   deletes (account deletion only) cascade through the foreign keys.
@@ -533,6 +539,48 @@ on delete cascade).
   a newer `updatedAt` (LWW); `DELETE` tombstones it.
 - One active session per account is enforced by the app, not the server (two
   devices may sync two active sessions; the client shows the newest).
+
+### SessionOverride (`session-overrides`)
+
+A change to one occurrence (session) of a time block: moved to another day
+and/or time, shrunk, or skipped. Routes as above (`/session-overrides`,
+`/session-overrides/<timeBlockId>%7C<yyyy-MM-dd>`, `/session-overrides/batch`),
+list filter `?timeBlockId=<uuid>`. Table `session_overrides` (primary key
+`(user_id, time_block_id, date)`, foreign key `(user_id, time_block_id)` →
+`time_blocks`, on delete cascade).
+
+```json
+{ "id": "5f3c…|2026-12-01", "timeBlockId": "5f3c…", "date": "2026-12-01",
+  "kind": "moved", "newDate": "2026-12-02", "startTime": "14:00", "endTime": "15:30",
+  "updatedAt": "…Z", "deletedAt": null }
+```
+
+- Keyed by `(timeBlockId, date)` exactly like session marks, where `date` is
+  the **original** day of the session (not the day it moved to): two devices
+  overriding the same session converge on one row. No `createdAt`.
+- `id` = `timeBlockId + "|" + date` (lower-case uuid), **derived** as for
+  session marks: responses include it, requests may omit it; when sent (body
+  or path) it must match `timeBlockId` and `date` (`400 invalid_input`
+  otherwise). URL-encode the `|` as `%7C` in a path. Batch `results[].id` is
+  this key.
+- `timeBlockId`: UUID, required (`409 parent_not_found` if the time block is
+  not on the server). `date`: `yyyy-MM-dd`, required.
+- `kind`: `"moved"` | `"shrunk"` | `"skipped"`, required.
+- `kind: "moved"`: `newDate` (`yyyy-MM-dd`), `startTime` and `endTime`
+  (`"HH:mm"`, 24 h, same format as time blocks) are all required, and
+  `endTime` must be strictly after `startTime` (same day, no move across
+  midnight).
+- `kind: "shrunk"` / `"skipped"`: `newDate`, `startTime` and `endTime` must be
+  `null` or absent (returned as `null`).
+- Any violation → `400 invalid_input` (the table has the same checks).
+- LWW on `updatedAt`: changing the kind (e.g. moved → skipped) is a write of
+  the whole override with a newer `updatedAt`; `DELETE` tombstones it
+  (`deletedAt`), which restores the original session in the app; undelete by
+  writing `deletedAt: null` with a newer `updatedAt`.
+- Hard-deleted with its time block (foreign key cascade) and with the account
+  (`account-delete`).
+- The server does not check that `date` is a session day of the time block,
+  nor overlaps with other blocks (app rules).
 
 ## Quotes
 

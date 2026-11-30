@@ -109,6 +109,26 @@ export interface SessionMark {
   deletedAt: string | null;
 }
 
+export type SessionOverrideKind = "moved" | "shrunk" | "skipped";
+
+/**
+ * A change to one occurrence of a time block, keyed by (timeBlockId, date)
+ * where `date` is the ORIGINAL day of the session. `id` =
+ * "<timeBlockId>|<yyyy-MM-dd>" is derived like session marks. `newDate`,
+ * `startTime` and `endTime` are set exactly when `kind` is "moved".
+ */
+export interface SessionOverride {
+  id: string;
+  timeBlockId: string;
+  date: string;
+  kind: SessionOverrideKind;
+  newDate: string | null;
+  startTime: string | null;
+  endTime: string | null;
+  updatedAt: string;
+  deletedAt: string | null;
+}
+
 export type FocusOutcome = "finished" | "abandoned";
 
 /**

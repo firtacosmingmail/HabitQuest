@@ -2,7 +2,8 @@
  * Supabase client creation, caller authentication and the SQL-backed stores.
  *
  * The Projects stores (projects, goals, time blocks, plan tasks, consistent
- * actions, session marks, focus sessions) use the same SQL-backed LWW store as habits and check-ins.
+ * actions, session marks, focus sessions, session overrides) use the same SQL-backed LWW store
+ * as habits and check-ins.
  *
  * Data access always goes through a client created with the anon key plus
  * the caller's JWT, so row-level security applies. The service role key is
@@ -30,9 +31,12 @@ import {
   rowToPlanTask,
   rowToProject,
   rowToSessionMark,
+  rowToSessionOverride,
   rowToTimeBlock,
   type SessionMarkRow,
   sessionMarkToRow,
+  type SessionOverrideRow,
+  sessionOverrideToRow,
   type TimeBlockRow,
   timeBlockToRow,
 } from "./projects_mapping.ts";
@@ -60,6 +64,7 @@ import type {
   PlanTask,
   Project,
   SessionMark,
+  SessionOverride,
   TimeBlock,
   WriteResult,
 } from "./types.ts";
@@ -352,6 +357,29 @@ export function sessionMarkStore(client: SupabaseClient): ResourceStore<SessionM
       return { p_time_block_id: k.timeBlockId, p_date: k.date };
     },
     foreignKey: pushParentFirst("session mark", "time block"),
+  });
+}
+
+/** Keyed by (time_block_id, date) like session marks; id `<timeBlockId>|<yyyy-MM-dd>`. */
+export function sessionOverrideStore(client: SupabaseClient): ResourceStore<SessionOverride> {
+  return new SqlResourceStore<SessionOverride, SessionOverrideRow>(client, {
+    table: "session_overrides",
+    toRow: sessionOverrideToRow,
+    fromRow: rowToSessionOverride,
+    pull: "pull_session_overrides",
+    upsert: "upsert_session_override",
+    upsertMany: "upsert_session_overrides",
+    softDelete: "soft_delete_session_override",
+    pullArgs: (q) => ({ p_since: q.since, p_time_block_id: q.parentId }),
+    match: (id) => {
+      const k = parseSessionMarkId(id);
+      return { time_block_id: k.timeBlockId, date: k.date };
+    },
+    deleteArgs: (id) => {
+      const k = parseSessionMarkId(id);
+      return { p_time_block_id: k.timeBlockId, p_date: k.date };
+    },
+    foreignKey: pushParentFirst("session override", "time block"),
   });
 }
 
