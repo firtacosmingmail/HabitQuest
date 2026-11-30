@@ -1,8 +1,10 @@
 /// Widget URIs (`perseveo://widget/toggle?habitId=`, `perseveo://quotes`,
-/// `perseveo://open`) → in-app behaviour.
+/// `perseveo://open`, `perseveo://calendar/work-split?date=`,
+/// `perseveo://projects/<id>`) → in-app behaviour.
 library;
 
 import '../../core/router/app_routes.dart';
+import '../../core/utils/dates.dart';
 import 'widget_constants.dart';
 
 bool _isAppScheme(Uri uri) =>
@@ -49,6 +51,27 @@ String? widgetDeepLinkLocation(Uri uri) {
       return AppRoutes.habits;
     case WidgetConstants.widgetHost:
       return AppRoutes.habits;
+    case WidgetConstants.calendarHost:
+      // `/work-split` (any other path also lands on the Work split view:
+      // the calendar host has no other widget target).
+      final date = parseWidgetDate(
+        uri.queryParameters[WidgetConstants.dateParam],
+      );
+      return AppRoutes.calendarWorkSplit(date == null ? null : dateKey(date));
+    case WidgetConstants.projectsHost:
+      final segments = uri.pathSegments.where((s) => s.isNotEmpty).toList();
+      if (segments.isEmpty) return AppRoutes.projects;
+      return AppRoutes.projectDetails(Uri.encodeComponent(segments.first));
   }
   return null;
+}
+
+/// A strict `yyyy-MM-dd` day, or `null` when missing or invalid (e.g.
+/// `2026-02-30`).
+DateTime? parseWidgetDate(String? value) {
+  if (value == null || !RegExp(r'^\d{4}-\d{2}-\d{2}$').hasMatch(value)) {
+    return null;
+  }
+  final d = parseDateKey(value);
+  return dateKey(d) == value ? d : null;
 }

@@ -33,4 +33,16 @@ class HomeWidgetStore implements WidgetStore {
       }
     }
   }
+
+  @override
+  Future<void> refreshWorkSplitWidget() async {
+    try {
+      await HomeWidget.updateWidget(
+        qualifiedAndroidName: WidgetConstants.androidWorkSplitProvider,
+        iOSName: WidgetConstants.iosWorkSplitKind,
+      );
+    } on Object catch (e) {
+      developer.log('Widget refresh skipped: $e', name: 'WidgetBridge');
+    }
+  }
 }

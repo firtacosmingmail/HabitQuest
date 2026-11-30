@@ -28,6 +28,15 @@ abstract final class WidgetConstants {
   /// Version of the snapshot JSON. Bumped on breaking schema changes.
   static const snapshotSchemaVersion = 1;
 
+  /// Key of the Work split widget snapshot: ONE JSON string (schema in
+  /// `docs/WIDGETS.md`, "Work split widget"). Separate from [snapshotKey]
+  /// so either can change without rewriting the other.
+  static const workSplitSnapshotKey = 'hq_widget_worksplit_v1';
+
+  /// Version of the work split JSON (`version` field). A breaking change
+  /// gets a new key (`hq_widget_worksplit_v2`) as well.
+  static const workSplitSchemaVersion = 1;
+
   // Snapshot states ------------------------------------------------------------
 
   /// Signed in, at least one habit due today.
@@ -53,6 +62,11 @@ abstract final class WidgetConstants {
     androidDailyQuoteProvider,
   ];
 
+  /// The Work split widget (Today / Week / Month). Refreshed separately
+  /// from [androidProviders] when the work split snapshot changes.
+  static const androidWorkSplitProvider =
+      'ro.csm.perseveo.widgets.WorkSplitWidgetReceiver';
+
   // iOS ------------------------------------------------------------------------
 
   /// WidgetKit `kind` strings of the iOS widgets the app reloads.
@@ -60,6 +74,9 @@ abstract final class WidgetConstants {
   static const iosDailyQuoteKind = 'DailyQuoteWidget';
 
   static const iosKinds = [iosTodayHabitsKind, iosDailyQuoteKind];
+
+  /// WidgetKit `kind` of the Work split widget.
+  static const iosWorkSplitKind = 'WorkSplitWidget';
 
   // URIs -----------------------------------------------------------------------
 
@@ -89,6 +106,29 @@ abstract final class WidgetConstants {
 
   /// Host of [openUri].
   static const openHost = 'open';
+
+  /// Host of the calendar deep link: `perseveo://calendar/work-split?date=yyyy-MM-dd`
+  /// opens the Calendar tab on the Work split view, on the week of `date`
+  /// (today when missing or invalid).
+  static const calendarHost = 'calendar';
+
+  /// Path of the Work split view under [calendarHost].
+  static const workSplitPath = '/work-split';
+
+  /// Query parameter carrying the day (`yyyy-MM-dd`).
+  static const dateParam = 'date';
+
+  /// Host of the project deep link: `perseveo://projects/<projectId>` opens
+  /// the project details (unknown id: the "not found" view of that screen).
+  static const projectsHost = 'projects';
+
+  /// The calendar Work split link for [day] (`yyyy-MM-dd`).
+  static String workSplitUri(String day) =>
+      'perseveo://$calendarHost$workSplitPath?$dateParam=${Uri.encodeQueryComponent(day)}';
+
+  /// The project link for [projectId].
+  static String projectUri(String projectId) =>
+      'perseveo://$projectsHost/${Uri.encodeComponent(projectId)}';
 
   /// The toggle URI for [habitId].
   static String toggleUri(String habitId) =>

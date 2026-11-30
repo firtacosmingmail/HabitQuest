@@ -10,6 +10,10 @@ import 'package:habit_quest/data/repositories/in_memory_habit_repository.dart';
 import 'package:habit_quest/domain/providers.dart';
 import 'package:habit_quest/features/auth/auth_providers.dart';
 import 'package:habit_quest/features/auth/session_store.dart';
+import 'package:habit_quest/features/projects/data/project_repository.dart';
+import 'package:habit_quest/features/projects/models/clock_time.dart';
+import 'package:habit_quest/features/projects/models/time_block.dart';
+import 'package:habit_quest/features/projects/projects_providers.dart';
 import 'package:habit_quest/features/quotes/quotes_providers.dart';
 import 'package:habit_quest/features/widgets_bridge/widget_bridge.dart';
 import 'package:habit_quest/features/widgets_bridge/widget_constants.dart';
@@ -17,6 +21,7 @@ import 'package:habit_quest/features/widgets_bridge/widget_links.dart';
 import 'package:habit_quest/features/widgets_bridge/widget_snapshot.dart';
 import 'package:habit_quest/features/widgets_bridge/widget_store.dart';
 import 'package:habit_quest/features/widgets_bridge/widget_toggle_queue.dart';
+import 'package:habit_quest/features/widgets_bridge/work_split_snapshot.dart';
 
 import '../../helpers/fixtures.dart';
 import '../../helpers/test_app.dart';
@@ -31,12 +36,17 @@ void main() {
   var now = DateTime(2026, 10, 17, 9);
   late MemoryWidgetStore store;
   late InMemoryHabitRepository repo;
+  late InMemoryProjectRepository projectRepo;
 
   setUp(() {
     now = DateTime(2026, 10, 17, 9);
     store = MemoryWidgetStore();
+    projectRepo = InMemoryProjectRepository();
     repo = InMemoryHabitRepository(
-      habits: [habit(id: 'a', name: 'Walk'), habit(id: 'b')],
+      habits: [
+        habit(id: 'a', name: 'Walk'),
+        habit(id: 'b'),
+      ],
     );
   });
 
@@ -53,11 +63,16 @@ void main() {
         clockProvider.overrideWithValue(() => now),
         quotesApiProvider.overrideWithValue(FakeQuotesApi(now: () => now)),
         widgetStoreProvider.overrideWithValue(store),
+        projectRepositoryProvider.overrideWithValue(projectRepo),
       ],
     );
     addTearDown(c.dispose);
     return c;
   }
+
+  WorkSplitSnapshot? storedWorkSplit() => WorkSplitSnapshot.tryDecode(
+    store.data[WidgetConstants.workSplitSnapshotKey],
+  );
 
   WidgetSnapshot stored() =>
       WidgetSnapshot.tryDecode(store.data[WidgetConstants.snapshotKey])!;
@@ -67,22 +82,25 @@ void main() {
     // Let auth and the habit streams load before the first write.
     c.listen(dueTodayProvider, (_, _) {});
     c.listen(completionsProvider, (_, _) {});
+    c.listen(projectsDataProvider, (_, _) {});
     await settle();
     await bridge.start();
     await settle();
     return bridge;
   }
 
-  test('writes today\'s due habits on start and refreshes the widgets',
-      () async {
-    final c = container();
-    await started(c);
-    final s = stored();
-    expect(s.state, WidgetSnapshotState.ok);
-    expect(s.date, '2026-10-17');
-    expect(s.habits.map((h) => (h.id, h.done)), [('a', false), ('b', false)]);
-    expect(store.refreshCount, greaterThan(0));
-  });
+  test(
+    'writes today\'s due habits on start and refreshes the widgets',
+    () async {
+      final c = container();
+      await started(c);
+      final s = stored();
+      expect(s.state, WidgetSnapshotState.ok);
+      expect(s.date, '2026-10-17');
+      expect(s.habits.map((h) => (h.id, h.done)), [('a', false), ('b', false)]);
+      expect(store.refreshCount, greaterThan(0));
+    },
+  );
 
   test('rewrites the snapshot on a CompletionEvent', () async {
     final c = container();
@@ -107,25 +125,29 @@ void main() {
     ]);
     final c = container();
     await started(c);
-    expect(c.read(habitServiceProvider).isCompleted('b', d(2026, 10, 17)),
-        isTrue);
+    expect(
+      c.read(habitServiceProvider).isCompleted('b', d(2026, 10, 17)),
+      isTrue,
+    );
     expect(store.data[WidgetConstants.toggleQueueKey], isNull);
     expect(stored().habits.last.done, isTrue);
   });
 
-  test('signed out: "Open Perseveo" for habits, but the quote of the day',
-      () async {
-    final c = container(signedIn: false);
-    await started(c);
-    await c.read(todayQuoteProvider.future);
-    await settle();
-    final s = stored();
-    expect(s.state, WidgetSnapshotState.signedOut);
-    expect(s.habits, isEmpty);
-    final quote = c.read(todayQuoteProvider).value!;
-    expect(s.quote!.text, quote.quote.text);
-    expect(s.quote!.day, dateKey(quote.date));
-  });
+  test(
+    'signed out: "Open Perseveo" for habits, but the quote of the day',
+    () async {
+      final c = container(signedIn: false);
+      await started(c);
+      await c.read(todayQuoteProvider.future);
+      await settle();
+      final s = stored();
+      expect(s.state, WidgetSnapshotState.signedOut);
+      expect(s.habits, isEmpty);
+      final quote = c.read(todayQuoteProvider).value!;
+      expect(s.quote!.text, quote.quote.text);
+      expect(s.quote!.day, dateKey(quote.date));
+    },
+  );
 
   test('no habits: writes the noHabits state', () async {
     repo = InMemoryHabitRepository();
@@ -187,8 +209,10 @@ void main() {
     expect(await handler.toggle('a'), isTrue);
     expect(await handler.toggle('a'), isNull); // duplicate delivery
     expect(await handler.toggle('missing'), isNull);
-    expect(c.read(habitServiceProvider).isCompleted('a', d(2026, 10, 17)),
-        isTrue);
+    expect(
+      c.read(habitServiceProvider).isCompleted('a', d(2026, 10, 17)),
+      isTrue,
+    );
   });
 
   group('widget links', () {
@@ -196,18 +220,26 @@ void main() {
       expect(toggleHabitId(Uri.parse(WidgetConstants.toggleUri('a b'))), 'a b');
       expect(toggleHabitId(Uri.parse('perseveo://widget/toggle')), isNull);
       expect(toggleHabitId(Uri.parse(WidgetConstants.quotesUri)), isNull);
-      expect(toggleHabitId(Uri.parse('https://x.y/widget/toggle?habitId=a')),
-          isNull);
+      expect(
+        toggleHabitId(Uri.parse('https://x.y/widget/toggle?habitId=a')),
+        isNull,
+      );
     });
 
     test('widgetDeepLinkLocation maps widget URIs to routes', () {
       // Quotes stacked on Habits, so Back returns to Habits (replay bug).
-      expect(widgetDeepLinkLocation(Uri.parse(WidgetConstants.quotesUri)),
-          AppRoutes.habitsQuotes);
-      expect(widgetDeepLinkLocation(Uri.parse('perseveo://quotes/saved')),
-          AppRoutes.habitsSavedQuotes);
-      expect(widgetDeepLinkLocation(Uri.parse(WidgetConstants.openUri)),
-          AppRoutes.habits);
+      expect(
+        widgetDeepLinkLocation(Uri.parse(WidgetConstants.quotesUri)),
+        AppRoutes.habitsQuotes,
+      );
+      expect(
+        widgetDeepLinkLocation(Uri.parse('perseveo://quotes/saved')),
+        AppRoutes.habitsSavedQuotes,
+      );
+      expect(
+        widgetDeepLinkLocation(Uri.parse(WidgetConstants.openUri)),
+        AppRoutes.habits,
+      );
       expect(
         widgetDeepLinkLocation(Uri.parse(WidgetConstants.toggleUri('a'))),
         AppRoutes.habits,
@@ -217,6 +249,87 @@ void main() {
         widgetDeepLinkLocation(Uri.parse('perseveo://auth-callback')),
         isNull,
       );
+    });
+  });
+
+  group('work split snapshot', () {
+    test('written on start with the work split widget refreshed', () async {
+      final c = container();
+      await started(c);
+      final s = storedWorkSplit()!;
+      expect(s.state, WorkSplitState.ok);
+      expect(s.today, '2026-10-17');
+      expect(s.days, isEmpty);
+      expect(store.workSplitRefreshCount, greaterThan(0));
+    });
+
+    test(
+      'rewritten when a time block, a goal or a session mark changes',
+      () async {
+        final c = container();
+        final bridge = await started(c);
+        final service = c.read(projectServiceProvider);
+        final p = await service.createProject(name: 'Book');
+        final b = await service.createTimeBlock(
+          projectId: p.id,
+          label: 'Draft',
+          startTime: const ClockTime(9, 0),
+          endTime: const ClockTime(10, 0),
+          recurrence: WeeklyRecurrence({DateTime.saturday}),
+        );
+        await settle();
+        await bridge.writeNow();
+        var day = storedWorkSplit()!.days['2026-10-17']!;
+        expect(day.sessions.single.label, 'Draft');
+        expect(day.sessions.single.attended, isFalse);
+
+        final before = store.workSplitRefreshCount;
+        await service.setSessionAttended(b.id, d(2026, 10, 17), true);
+        await settle();
+        await bridge.writeNow();
+        day = storedWorkSplit()!.days['2026-10-17']!;
+        expect(day.sessions.single.attended, isTrue);
+        expect(store.workSplitRefreshCount, greaterThan(before));
+
+        await service.createGoal(
+          projectId: p.id,
+          title: 'Ship',
+          deadline: d(2026, 10, 20),
+        );
+        await settle();
+        await bridge.writeNow();
+        expect(
+          storedWorkSplit()!.days['2026-10-20']!.deadlines.single.title,
+          'Ship',
+        );
+      },
+    );
+
+    test('unchanged content is not rewritten', () async {
+      final c = container();
+      final bridge = await started(c);
+      final before = store.workSplitRefreshCount;
+      await bridge.writeNow();
+      expect(store.workSplitRefreshCount, before);
+    });
+
+    test('signed out: the signedOut state', () async {
+      final c = container(signedIn: false);
+      await started(c);
+      expect(storedWorkSplit()!.state, WorkSplitState.signedOut);
+    });
+
+    test('midnight moves today (and the week) on', () async {
+      now = DateTime(2026, 10, 18, 23, 59); // Sunday
+      final c = container();
+      final bridge = await started(c);
+      expect(storedWorkSplit()!.weekStart, '2026-10-12');
+      now = DateTime(2026, 10, 19, 0, 0, 2);
+      bridge.onMidnight();
+      await settle();
+      await bridge.writeNow();
+      expect(storedWorkSplit()!.today, '2026-10-19');
+      expect(storedWorkSplit()!.weekStart, '2026-10-19');
     });
   });
 }

@@ -12,12 +12,15 @@ import '../../core/utils/dates.dart';
 import '../../data/models/completion_log.dart';
 import '../../domain/providers.dart';
 import '../auth/auth_providers.dart';
+import '../projects/models/projects_data.dart';
+import '../projects/projects_providers.dart';
 import '../quotes/quotes_providers.dart';
 import 'platform_widget_bridge.dart';
 import 'widget_constants.dart';
 import 'widget_snapshot.dart';
 import 'widget_store.dart';
 import 'widget_toggle_queue.dart';
+import 'work_split_snapshot.dart';
 
 /// The widget storage; `null` on web and desktop (the bridge is then off).
 /// Tests override it with a `MemoryWidgetStore`.
@@ -38,6 +41,10 @@ final widgetBridgeProvider = Provider<WidgetBridge?>((ref) {
   ref.listen(completionsProvider, (_, _) => bridge.scheduleWrite());
   ref.listen(todayQuoteProvider, (_, _) => bridge.scheduleWrite());
   ref.listen(authControllerProvider, (_, _) => bridge.scheduleWrite());
+  // Work split: projects, goals, time blocks and session marks (local and
+  // synced) all arrive through the projects data stream.
+  ref.listen(projectsDataProvider, (_, _) => bridge.scheduleWrite());
+  ref.listen(todayProvider, (_, _) => bridge.scheduleWrite());
   final subs = [
     service.completionEvents.listen((_) => bridge.scheduleWrite()),
     service.habitChanges.listen((_) => bridge.scheduleWrite()),
@@ -64,6 +71,7 @@ class WidgetBridge {
   bool _writeScheduled = false;
   Timer? _midnight;
   WidgetSnapshot? _last;
+  WorkSplitSnapshot? _lastWorkSplit;
   String? _day;
   Future<void> _chain = Future.value();
   Future<int>? _applying;
@@ -72,6 +80,9 @@ class WidgetBridge {
 
   /// The snapshot last written by this bridge.
   WidgetSnapshot? get lastSnapshot => _last;
+
+  /// The work split snapshot last written by this bridge.
+  WorkSplitSnapshot? get lastWorkSplitSnapshot => _lastWorkSplit;
 
   DateTime _now() => _ref.read(clockProvider)();
 
@@ -135,8 +146,10 @@ class WidgetBridge {
         _ref.read(habitServiceProvider),
       );
     } on Object catch (e) {
-      developer.log('Applying widget check-offs failed: $e',
-          name: 'WidgetBridge');
+      developer.log(
+        'Applying widget check-offs failed: $e',
+        name: 'WidgetBridge',
+      );
     }
     await writeNow(force: true);
     return changed;
@@ -168,12 +181,52 @@ class WidgetBridge {
 
   Future<void> _write(bool force) async {
     if (_disposed) return;
+    try {
+      await _writeWorkSplit(force);
+    } on Object catch (e) {
+      // Never let the work split block the habit widgets.
+      developer.log(
+        'Work split snapshot write failed: $e',
+        name: 'WidgetBridge',
+      );
+    }
+    if (_disposed) return;
     final snapshot = buildCurrentSnapshot();
     if (snapshot == null) return;
     if (!force && _last != null && _last!.sameContentAs(snapshot)) return;
     _last = snapshot;
     await store.write(WidgetConstants.snapshotKey, snapshot.encode());
     await store.refreshWidgets();
+  }
+
+  Future<void> _writeWorkSplit(bool force) async {
+    final snapshot = buildCurrentWorkSplitSnapshot();
+    if (snapshot == null) return;
+    final last = _lastWorkSplit;
+    if (!force && last != null && last.sameContentAs(snapshot)) return;
+    _lastWorkSplit = snapshot;
+    await store.write(WidgetConstants.workSplitSnapshotKey, snapshot.encode());
+    await store.refreshWorkSplitWidget();
+  }
+
+  /// The work split snapshot for the current app state, or `null` while
+  /// auth or (signed in) the projects data are still loading.
+  WorkSplitSnapshot? buildCurrentWorkSplitSnapshot() {
+    final auth = _ref.read(authControllerProvider);
+    if (auth is AuthUnknown) return null;
+    final signedIn = auth is SignedIn;
+    ProjectsData? data;
+    if (signedIn) {
+      final async = _ref.read(projectsDataProvider);
+      if (!async.hasValue) return null;
+      data = async.value;
+    }
+    return buildWorkSplitSnapshot(
+      signedIn: signedIn,
+      today: _ref.read(todayProvider),
+      data: data,
+      now: _now(),
+    );
   }
 
   /// The snapshot for the current app state, or `null` while loading.

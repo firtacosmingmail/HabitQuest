@@ -232,7 +232,20 @@ GoRouter createRouter({
             routes: [
               GoRoute(
                 path: AppRoutes.calendar,
-                builder: (_, _) => const CalendarScreen(),
+                builder: (_, state) {
+                  final q = state.uri.queryParameters;
+                  final workSplit = q[AppRoutes.calendarViewParam] ==
+                      AppRoutes.calendarViewWorkSplit;
+                  final date = parseWidgetDate(q[AppRoutes.calendarDateParam]);
+                  return CalendarScreen(
+                    // A new deep link (another view or day) rebuilds the
+                    // screen; the plain tab keeps its state.
+                    key: ValueKey('calendar-${state.uri.query}'),
+                    initialMode:
+                        workSplit ? CalendarMode.workSplit : CalendarMode.month,
+                    initialDate: date,
+                  );
+                },
               ),
             ],
           ),
