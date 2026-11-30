@@ -8,15 +8,15 @@ class ReminderTime {
   final int minute; // 0..59
 
   const ReminderTime({required this.hour, required this.minute})
-      : assert(hour >= 0 && hour < 24),
-        assert(minute >= 0 && minute < 60);
+    : assert(hour >= 0 && hour < 24),
+      assert(minute >= 0 && minute < 60);
 
   Map<String, dynamic> toJson() => {'hour': hour, 'minute': minute};
 
   factory ReminderTime.fromJson(Map<String, dynamic> json) => ReminderTime(
-        hour: (json['hour'] as num).toInt(),
-        minute: (json['minute'] as num).toInt(),
-      );
+    hour: (json['hour'] as num).toInt(),
+    minute: (json['minute'] as num).toInt(),
+  );
 
   @override
   bool operator ==(Object other) =>
@@ -59,6 +59,11 @@ class Habit {
   /// kept so the deletion can sync.
   final DateTime? deletedAt;
 
+  /// The `Goal.id` this habit serves (Phase 4, "habits for this goal"), or
+  /// `null` for a habit not linked to a goal. Optional: habits without a
+  /// goal are first-class and never hidden.
+  final String? goalId;
+
   Habit({
     required this.id,
     required this.name,
@@ -71,9 +76,10 @@ class Habit {
     this.archived = false,
     DateTime? updatedAt,
     DateTime? deletedAt,
-  })  : startDate = dateOnly(startDate),
-        updatedAt = (updatedAt ?? createdAt).toUtc(),
-        deletedAt = deletedAt?.toUtc();
+    this.goalId,
+  }) : startDate = dateOnly(startDate),
+       updatedAt = (updatedAt ?? createdAt).toUtc(),
+       deletedAt = deletedAt?.toUtc();
 
   bool get isDeleted => deletedAt != null;
 
@@ -88,6 +94,7 @@ class Habit {
     bool? archived,
     DateTime? updatedAt,
     DateTime? Function()? deletedAt,
+    String? Function()? goalId,
   }) {
     return Habit(
       id: id,
@@ -95,55 +102,59 @@ class Habit {
       emoji: emoji ?? this.emoji,
       colorValue: colorValue ?? this.colorValue,
       schedule: schedule ?? this.schedule,
-      reminderTime:
-          clearReminderTime ? null : (reminderTime ?? this.reminderTime),
+      reminderTime: clearReminderTime
+          ? null
+          : (reminderTime ?? this.reminderTime),
       createdAt: createdAt,
       startDate: startDate ?? this.startDate,
       archived: archived ?? this.archived,
       updatedAt: updatedAt ?? this.updatedAt,
       deletedAt: deletedAt != null ? deletedAt() : this.deletedAt,
+      goalId: goalId != null ? goalId() : this.goalId,
     );
   }
 
   Map<String, dynamic> toJson() => {
-        'id': id,
-        'name': name,
-        'emoji': emoji,
-        'colorValue': colorValue,
-        'schedule': schedule.toJson(),
-        'reminderTime': reminderTime?.toJson(),
-        'createdAt': createdAt.toIso8601String(),
-        'startDate': dateKey(startDate),
-        'archived': archived,
-        'updatedAt': updatedAt.toIso8601String(),
-        'deletedAt': deletedAt?.toIso8601String(),
-      };
+    'id': id,
+    'name': name,
+    'emoji': emoji,
+    'colorValue': colorValue,
+    'schedule': schedule.toJson(),
+    'reminderTime': reminderTime?.toJson(),
+    'createdAt': createdAt.toIso8601String(),
+    'startDate': dateKey(startDate),
+    'archived': archived,
+    'updatedAt': updatedAt.toIso8601String(),
+    'deletedAt': deletedAt?.toIso8601String(),
+    if (goalId != null) 'goalId': goalId,
+  };
 
   /// Tolerant of data saved before sync existed (no `updatedAt` /
   /// `deletedAt`): `updatedAt` then defaults to `createdAt`.
   factory Habit.fromJson(Map<String, dynamic> json) => Habit(
-        id: json['id'] as String,
-        name: json['name'] as String,
-        emoji: json['emoji'] as String,
-        colorValue: (json['colorValue'] as num).toInt(),
-        schedule: HabitSchedule.fromJson(
-          Map<String, dynamic>.from(json['schedule'] as Map),
-        ),
-        reminderTime: json['reminderTime'] == null
-            ? null
-            : ReminderTime.fromJson(
-                Map<String, dynamic>.from(json['reminderTime'] as Map),
-              ),
-        createdAt: DateTime.parse(json['createdAt'] as String),
-        startDate: parseDateKey(json['startDate'] as String),
-        archived: json['archived'] as bool? ?? false,
-        updatedAt: json['updatedAt'] == null
-            ? null
-            : DateTime.parse(json['updatedAt'] as String),
-        deletedAt: json['deletedAt'] == null
-            ? null
-            : DateTime.parse(json['deletedAt'] as String),
-      );
+    id: json['id'] as String,
+    name: json['name'] as String,
+    emoji: json['emoji'] as String,
+    colorValue: (json['colorValue'] as num).toInt(),
+    schedule: HabitSchedule.fromJson(
+      Map<String, dynamic>.from(json['schedule'] as Map),
+    ),
+    reminderTime: json['reminderTime'] == null
+        ? null
+        : ReminderTime.fromJson(
+            Map<String, dynamic>.from(json['reminderTime'] as Map),
+          ),
+    createdAt: DateTime.parse(json['createdAt'] as String),
+    startDate: parseDateKey(json['startDate'] as String),
+    archived: json['archived'] as bool? ?? false,
+    updatedAt: json['updatedAt'] == null
+        ? null
+        : DateTime.parse(json['updatedAt'] as String),
+    deletedAt: json['deletedAt'] == null
+        ? null
+        : DateTime.parse(json['deletedAt'] as String),
+    goalId: json['goalId'] as String?,
+  );
 
   /// Content equality. [updatedAt] is sync metadata and deliberately not
   /// compared ([deletedAt] is).
@@ -159,13 +170,27 @@ class Habit {
       other.createdAt == createdAt &&
       other.startDate == startDate &&
       other.archived == archived &&
-      other.deletedAt == deletedAt;
+      other.deletedAt == deletedAt &&
+      other.goalId == goalId;
 
   @override
-  int get hashCode => Object.hash(id, name, emoji, colorValue, schedule,
-      reminderTime, createdAt, startDate, archived, deletedAt);
+  int get hashCode => Object.hash(
+    id,
+    name,
+    emoji,
+    colorValue,
+    schedule,
+    reminderTime,
+    createdAt,
+    startDate,
+    archived,
+    deletedAt,
+    goalId,
+  );
 
   @override
-  String toString() => 'Habit($id, $emoji $name, $schedule'
+  String toString() =>
+      'Habit($id, $emoji $name, $schedule'
+      '${goalId != null ? ', goal $goalId' : ''}'
       '${archived ? ', archived' : ''})';
 }

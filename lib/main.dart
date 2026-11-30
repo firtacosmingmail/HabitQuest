@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:hive_ce_flutter/hive_ce_flutter.dart';
 
 import 'app.dart';
+import 'core/config/feature_flags.dart';
 import 'data/repositories/hive_habit_repository.dart';
 import 'data/sync/string_store.dart';
 import 'data/sync/sync_meta.dart';
@@ -12,6 +13,7 @@ import 'features/ads/ads_bootstrap.dart';
 import 'features/game/game_providers.dart';
 import 'features/game/game_repository.dart';
 import 'features/notifications/notifications_bootstrap.dart';
+import 'features/projects/data/goal_habits_migration.dart';
 import 'features/projects/data/hive_project_repository.dart';
 import 'features/projects/data/projects_storage_migration.dart';
 import 'features/projects/notifications/project_notification_settings.dart';
@@ -33,6 +35,11 @@ Future<void> main() async {
   // target time blocks → project time blocks), including the pending sync
   // entries and the pull cursors. Must run before the queue loads.
   await migrateHiveProjectsStorage(syncQueue: queueStore, syncMeta: metaStore);
+  // Phase 4: a goal's consistent actions become habits linked to the goal
+  // (one-off, idempotent; it creates habits, so it waits for the flag).
+  if (FeatureFlags.current.goalHabits) {
+    await migrateHiveGoalHabits(syncQueue: queueStore);
+  }
   final queue = SyncQueue(queueStore);
   final meta = SyncMeta(metaStore);
   final repository = await HiveHabitRepository.open(recorder: queue);
@@ -57,8 +64,9 @@ Future<void> main() async {
         syncQueueProvider.overrideWithValue(queue),
         syncMetaProvider.overrideWithValue(meta),
         quotesCacheProvider.overrideWithValue(quotesCache),
-        projectNotificationSettingsStoreProvider
-            .overrideWithValue(projectNotificationSettings),
+        projectNotificationSettingsStoreProvider.overrideWithValue(
+          projectNotificationSettings,
+        ),
       ],
       // Home-screen widgets: snapshot writer + queued widget check-offs
       // (no-op on web; see docs/WIDGETS.md).

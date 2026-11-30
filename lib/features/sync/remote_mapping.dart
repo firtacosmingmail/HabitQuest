@@ -33,6 +33,7 @@ RemoteHabit habitToRemote(Habit h) => RemoteHabit(
   archived: h.archived,
   updatedAt: h.updatedAt,
   deletedAt: h.deletedAt,
+  goalId: h.goalId,
 );
 
 Habit habitFromRemote(RemoteHabit r) {
@@ -50,6 +51,7 @@ Habit habitFromRemote(RemoteHabit r) {
     archived: r.archived,
     updatedAt: r.updatedAt,
     deletedAt: r.deletedAt,
+    goalId: r.goalId,
   );
 }
 
@@ -150,8 +152,9 @@ Iterable<String> localProjectIds(
   ProjectResource.goals => repo.getAllGoalRecords().map((x) => x.id),
   ProjectResource.timeBlocks => repo.getAllTimeBlockRecords().map((x) => x.id),
   ProjectResource.planTasks => repo.getAllPlanTaskRecords().map((x) => x.id),
-  ProjectResource.consistentActions =>
-    repo.getAllConsistentActionRecords().map((x) => x.id),
+  ProjectResource.consistentActions => repo.getAllConsistentActionRecords().map(
+    (x) => x.id,
+  ),
   ProjectResource.sessionMarks => repo.getAllSessionMarkRecords().map(
     (x) => x.key,
   ),

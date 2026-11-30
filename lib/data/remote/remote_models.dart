@@ -39,6 +39,11 @@ class RemoteHabit implements RemoteEntity {
   @override
   final DateTime? deletedAt;
 
+  /// `Goal.id` or `null` (Phase 4). Always sent by this app (`null` clears
+  /// the link); older apps omit it and the server then keeps the stored
+  /// value (supabase/API.md).
+  final String? goalId;
+
   const RemoteHabit({
     required this.id,
     required this.name,
@@ -50,6 +55,7 @@ class RemoteHabit implements RemoteEntity {
     this.archived = false,
     required this.updatedAt,
     this.deletedAt,
+    this.goalId,
   });
 
   bool get isDeleted => deletedAt != null;
@@ -65,6 +71,7 @@ class RemoteHabit implements RemoteEntity {
     archived: json['archived'] as bool? ?? false,
     updatedAt: parseTimestamp(json['updatedAt'], 'updatedAt'),
     deletedAt: parseTimestampOrNull(json['deletedAt'], 'deletedAt'),
+    goalId: json['goalId'] as String?,
   );
 
   @override
@@ -79,6 +86,7 @@ class RemoteHabit implements RemoteEntity {
     'archived': archived,
     'updatedAt': formatTimestamp(updatedAt),
     'deletedAt': deletedAt == null ? null : formatTimestamp(deletedAt!),
+    'goalId': goalId,
   };
 
   RemoteHabit copyWith({
@@ -90,6 +98,7 @@ class RemoteHabit implements RemoteEntity {
     bool? archived,
     DateTime? updatedAt,
     DateTime? Function()? deletedAt,
+    String? Function()? goalId,
   }) => RemoteHabit(
     id: id,
     name: name ?? this.name,
@@ -101,6 +110,7 @@ class RemoteHabit implements RemoteEntity {
     archived: archived ?? this.archived,
     updatedAt: updatedAt ?? this.updatedAt,
     deletedAt: deletedAt != null ? deletedAt() : this.deletedAt,
+    goalId: goalId != null ? goalId() : this.goalId,
   );
 
   @override
