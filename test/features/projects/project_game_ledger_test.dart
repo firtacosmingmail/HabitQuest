@@ -52,16 +52,25 @@ Future<void> pumpUntilFound(
   }
 }
 
-/// Scrolls [f] into view, taps it and lets the frame with the first
-/// celebration render (without settling, which would run it to the end).
-Future<void> tapAndPump(WidgetTester tester, Finder f) async {
+/// Scrolls [f] into view, taps it and settles.
+Future<void> tapVisible(WidgetTester tester, Finder f) async {
   await tester.ensureVisible(f);
   await tester.pumpAndSettle();
   await tester.tap(f);
-  await tester.pump();
-  await tester.pump(const Duration(milliseconds: 100));
+  await tester.pumpAndSettle();
 }
 
+/// Nothing of the hidden game layer is on screen.
+void expectNoGameUi() {
+  expect(find.textContaining('XP'), findsNothing);
+  expect(key('xp-float'), findsNothing);
+  expect(key('achievement-toast'), findsNothing);
+  expect(find.textContaining('Level'), findsNothing);
+}
+
+// The game layer is hidden (implementation plan phase 4, option 1): no XP
+// floats, level-ups, confetti or achievement toasts. The engine keeps
+// running, so the synced XP ledger still follows every action.
 void main() {
   Future<ProviderContainer> pump(
     WidgetTester tester, {
@@ -75,71 +84,62 @@ void main() {
       projectRepository: seededRepo(),
       clock: clock,
       initialLocation: location,
+      // No missed-block sheet over the past sessions.
+      overrides: [flagsOffOverride],
     );
   }
 
-  testWidgets('project details: attending a session floats "+15 XP"', (
+  testWidgets('project details: attending a session earns 15 XP silently', (
     tester,
   ) async {
     final c = await pump(tester, location: '/projects/p1');
-    await tapAndPump(tester, key('attend-a1|2026-11-17'));
-    expect(find.text('+15 XP'), findsOneWidget);
-    await tester.pumpAndSettle();
+    await tapVisible(tester, key('attend-a1|2026-11-17'));
+    expectNoGameUi();
     expect(c.read(gameProfileProvider).xp, 15);
 
-    // Un-attending takes it back quietly.
-    await tapAndPump(tester, key('attend-a1|2026-11-17'));
-    expect(key('xp-float'), findsNothing);
-    await tester.pumpAndSettle();
+    // Un-attending takes it back.
+    await tapVisible(tester, key('attend-a1|2026-11-17'));
     expect(c.read(gameProfileProvider).xp, 0);
   });
 
-  testWidgets('project details: goal done floats "+50 XP" and toasts '
-      'the achievements', (tester) async {
+  testWidgets('project details: goal done earns 50 XP and the achievements, '
+      'with no toast', (tester) async {
     final c = await pump(tester, location: '/projects/p1');
     await tester.tap(key('status-chip-t1'));
     await tester.pumpAndSettle();
-    await tapAndPump(tester, key('status-option-done').last);
-    expect(find.text('+50 XP'), findsOneWidget);
-
-    await pumpUntilFound(tester, find.text('Bullseye'));
-    expect(key('achievement-toast'), findsOneWidget);
-    expect(find.text('🎯'), findsOneWidget);
-    // Every goal of p1 is done: the project badge follows.
-    await pumpUntilFound(tester, find.text('Mission Complete'));
-    expect(find.text('🏆'), findsOneWidget);
-
-    await tester.pumpAndSettle();
-    expect(c.read(gameProfileProvider).xp, 50);
+    await tapVisible(tester, key('status-option-done').last);
+    expectNoGameUi();
+    expect(find.text('Bullseye'), findsNothing);
+    expect(find.text('Mission Complete'), findsNothing);
+    final profile = c.read(gameProfileProvider);
+    expect(profile.xp, 50);
+    expect(profile.unlockedAchievements, isNotEmpty);
   });
 
-  testWidgets('goal editor: finishing a plan task floats "+10 XP"', (
+  testWidgets('goal editor: finishing a plan task earns 10 XP silently', (
     tester,
   ) async {
     final c = await pump(tester, location: '/projects/p1/goals/t1');
-    await tapAndPump(tester, key('plan-task-done-k1'));
-    expect(find.text('+10 XP'), findsOneWidget);
-    await pumpUntilFound(tester, find.text('Checked Off'));
-    expect(key('achievement-toast'), findsOneWidget);
-    await tester.pumpAndSettle();
+    await tapVisible(tester, key('plan-task-done-k1'));
+    expectNoGameUi();
     expect(c.read(gameProfileProvider).xp, 10);
   });
 
-  testWidgets('calendar: checking off the day\'s task floats "+10 XP"', (
+  testWidgets('Today: ticking off the task due earns 10 XP silently', (
     tester,
   ) async {
-    final c = await pump(tester, location: '/calendar');
-    await tapAndPump(tester, key('calendar-task-check-k1'));
-    expect(find.text('+10 XP'), findsOneWidget);
-    await tester.pumpAndSettle();
+    final c = await pump(tester, location: '/today');
+    expect(key('today-task-k1'), findsOneWidget);
+    await tapVisible(tester, key('today-task-done-k1'));
+    expectNoGameUi();
+    expect(key('today-task-k1'), findsNothing);
     expect(c.read(gameProfileProvider).xp, 10);
   });
 
-  testWidgets('calendar session sheet: attending floats "+15 XP" above the '
-      'sheet', (tester) async {
-    final c = await pump(tester, location: '/calendar');
-    await tester.tap(key('calendar-mode-work-split'));
-    await tester.pumpAndSettle();
+  testWidgets('Week session sheet: attending earns 15 XP silently', (
+    tester,
+  ) async {
+    final c = await pump(tester, location: '/week');
     final block = key('session-block-a1|2026-11-16');
     await tester.ensureVisible(block);
     await tester.pumpAndSettle();
@@ -148,10 +148,8 @@ void main() {
     expect(key('session-sheet'), findsOneWidget);
 
     await tester.tap(key('session-sheet-attend'));
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 100));
-    expect(find.text('+15 XP'), findsOneWidget);
     await tester.pumpAndSettle();
+    expectNoGameUi();
     expect(c.read(gameProfileProvider).xp, 15);
   });
 }

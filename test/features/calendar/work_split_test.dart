@@ -150,7 +150,7 @@ void main() {
 
   Future<ProviderContainer> pump(
     WidgetTester tester, {
-    String location = '/calendar',
+    String location = '/week?view=month',
     Size size = const Size(900, 2200),
     InMemoryProjectRepository Function() seed = seededRepo,
   }) {
@@ -163,6 +163,9 @@ void main() {
       projectRepository: repo,
       clock: clock,
       initialLocation: location,
+      // No missed-block sheet over the seeded past sessions
+      // (missed_block_sheet_test covers it).
+      overrides: [flagsOffOverride],
     );
   }
 
@@ -178,16 +181,11 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  group('Month | Work split toggle', () {
-    testWidgets('Month is the default; the toggle switches views', (
-      tester,
-    ) async {
-      await pump(tester);
+  group('Week | Month toggle', () {
+    testWidgets('the Week tab opens on the Work split week; the toggle '
+        'switches to the month grid and back', (tester) async {
+      await pump(tester, location: '/week');
       expect(find.byType(CalendarScreen), findsOneWidget);
-      expect(key('calendar-month-title'), findsOneWidget);
-      expect(find.byType(WorkSplitView), findsNothing);
-
-      await openWorkSplit(tester);
       expect(find.byType(WorkSplitView), findsOneWidget);
       expect(key('calendar-month-title'), findsNothing);
       expect(weekTitle(tester), '16 – 22 Nov 2026');
@@ -196,6 +194,10 @@ void main() {
       await tester.pumpAndSettle();
       expect(key('calendar-month-title'), findsOneWidget);
       expect(find.byType(WorkSplitView), findsNothing);
+
+      await openWorkSplit(tester);
+      expect(find.byType(WorkSplitView), findsOneWidget);
+      expect(key('calendar-month-title'), findsNothing);
     });
   });
 

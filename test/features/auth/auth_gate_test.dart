@@ -16,7 +16,7 @@ import 'package:habit_quest/features/auth/splash_screen.dart';
 import 'package:habit_quest/features/habit_details/habit_details_screen.dart';
 import 'package:habit_quest/features/habits/habits_screen.dart';
 import 'package:habit_quest/features/profile/profile_screen.dart';
-import 'package:habit_quest/features/quest/quest_screen.dart';
+import 'package:habit_quest/features/today/today_screen.dart';
 
 import '../../helpers/test_app.dart';
 
@@ -35,17 +35,17 @@ void main() {
     Uri u(String s) => Uri.parse(s);
 
     test('signed out → /login, keeping deep links', () {
-      expect(authRedirect(out, u('/habits')), '/login');
-      expect(authRedirect(out, u('/quest')), '/login?from=%2Fquest');
+      expect(authRedirect(out, u('/today')), '/login');
+      expect(authRedirect(out, u('/week')), '/login?from=%2Fweek');
       expect(authRedirect(out, u('/login')), isNull);
       expect(
-        authRedirect(out, u('/splash?from=%2Fquest')),
-        '/login?from=%2Fquest',
+        authRedirect(out, u('/splash?from=%2Fweek')),
+        '/login?from=%2Fweek',
       );
     });
 
     test('loading → splash', () {
-      expect(authRedirect(unknown, u('/habits')), '/splash');
+      expect(authRedirect(unknown, u('/today')), '/splash');
       expect(authRedirect(unknown, u('/splash')), isNull);
       expect(
         authRedirect(unknown, u('/habits/h1')),
@@ -53,17 +53,18 @@ void main() {
       );
     });
 
-    test('signed in leaves the gate for /habits or the wanted page', () {
-      expect(authRedirect(signedIn, u('/login')), '/habits');
-      expect(authRedirect(signedIn, u('/splash')), '/habits');
-      expect(authRedirect(signedIn, u('/login?from=%2Fquest')), '/quest');
+    test('signed in leaves the gate for /today or the wanted page', () {
+      expect(authRedirect(signedIn, u('/login')), '/today');
+      expect(authRedirect(signedIn, u('/splash')), '/today');
+      expect(authRedirect(signedIn, u('/login?from=%2Fweek')), '/week');
+      expect(authRedirect(signedIn, u('/today')), isNull);
       expect(authRedirect(signedIn, u('/habits')), isNull);
       // No open redirects.
       expect(
         authRedirect(signedIn, u('/login?from=https://evil.example')),
-        '/habits',
+        '/today',
       );
-      expect(authRedirect(signedIn, u('/login?from=//evil')), '/habits');
+      expect(authRedirect(signedIn, u('/login?from=//evil')), '/today');
     });
   });
 
@@ -72,13 +73,14 @@ void main() {
       final c = await pumpHabitQuestApp(
         tester,
         signedIn: false,
+        initialLocation: '/today',
         overrides: [
           authApiProvider.overrideWithValue(FakeAuthApi()),
           sessionStoreProvider.overrideWithValue(InMemorySessionStore()),
         ],
       );
       expect(find.byType(LoginScreen), findsOneWidget);
-      expect(find.byType(HabitsScreen), findsNothing);
+      expect(find.byType(TodayScreen), findsNothing);
       expect(path(c), '/login');
     });
 
@@ -106,7 +108,7 @@ void main() {
       expect(find.byType(HabitDetailsScreen), findsOneWidget);
     });
 
-    testWidgets('login → /habits; logout from Quest → Profile → /login', (
+    testWidgets('login → /today; logout from Today → Profile → /login', (
       tester,
     ) async {
       final api = FakeAuthApi()..addUser('hero@example.com', 'secret1');
@@ -114,6 +116,7 @@ void main() {
       final c = await pumpHabitQuestApp(
         tester,
         signedIn: false,
+        initialLocation: '/today',
         overrides: [
           authApiProvider.overrideWithValue(api),
           accountApiProvider.overrideWithValue(FakeAccountApi()),
@@ -137,14 +140,11 @@ void main() {
       await tester.ensureVisible(find.byKey(const ValueKey('auth-submit')));
       await tester.tap(find.byKey(const ValueKey('auth-submit')));
       await tester.pumpAndSettle();
-      expect(path(c), '/habits');
-      expect(find.byType(HabitsScreen), findsOneWidget);
+      expect(path(c), '/today');
+      expect(find.byType(TodayScreen), findsOneWidget);
       expect(store.session, isNotNull);
 
       // Logout: cancel first, then confirm.
-      await tester.tap(find.text('Quest'));
-      await tester.pumpAndSettle();
-      expect(find.byType(QuestScreen), findsOneWidget);
       await tester.tap(find.byKey(const ValueKey('profile-button')));
       await tester.pumpAndSettle();
       expect(find.byType(ProfileScreen), findsOneWidget);
@@ -176,7 +176,7 @@ void main() {
     });
 
     for (final provider in OAuthProvider.values) {
-      testWidgets('tap ${provider.label} → signed in via the fake → /habits', (
+      testWidgets('tap ${provider.label} → signed in via the fake → /today', (
         tester,
       ) async {
         final api = FakeAuthApi();
@@ -184,6 +184,7 @@ void main() {
         final c = await pumpHabitQuestApp(
           tester,
           signedIn: false,
+          initialLocation: '/today',
           overrides: [
             authApiProvider.overrideWithValue(api),
             sessionStoreProvider.overrideWithValue(store),
@@ -197,8 +198,8 @@ void main() {
         expect(find.byType(LoginScreen), findsOneWidget);
         await tester.tap(find.byKey(ValueKey('oauth-${provider.wire}')));
         await tester.pumpAndSettle();
-        expect(path(c), '/habits');
-        expect(find.byType(HabitsScreen), findsOneWidget);
+        expect(path(c), '/today');
+        expect(find.byType(TodayScreen), findsOneWidget);
         expect(api.lastOAuth?.provider, provider.wire);
         expect(store.session?.user.email, '${provider.wire}-user@example.com');
       });

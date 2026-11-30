@@ -55,7 +55,7 @@ Future<InMemoryHabitRepository> pumpCalendar(
     tester,
     repository: repository,
     clock: clock,
-    initialLocation: '/calendar',
+    initialLocation: '/week?view=month',
   );
   expect(find.byType(CalendarScreen), findsOneWidget);
   return repository;

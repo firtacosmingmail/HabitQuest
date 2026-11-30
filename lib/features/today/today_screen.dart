@@ -188,7 +188,7 @@ class _Header extends StatelessWidget {
           ),
           const SyncStatusIndicator(),
           IconButton(
-            key: const ValueKey('today-profile'),
+            key: const ValueKey('profile-button'),
             tooltip: 'Profile',
             onPressed: () => context.push(AppRoutes.profile),
             icon: const Icon(Icons.account_circle_rounded),

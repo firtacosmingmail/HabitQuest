@@ -7,6 +7,7 @@ import 'package:habit_quest/features/habit_details/habit_details_screen.dart';
 import 'package:habit_quest/features/habit_details/widgets/habit_month_calendar.dart';
 import 'package:habit_quest/features/habits/habit_form_screen.dart';
 import 'package:habit_quest/features/habits/habits_screen.dart';
+import 'package:habit_quest/features/today/today_screen.dart';
 
 import '../../helpers/fixtures.dart';
 import '../../helpers/test_app.dart';
@@ -199,15 +200,20 @@ void main() {
     expect(find.byType(HabitsScreen), findsOneWidget);
   });
 
-  // Regression: the habits list stays mounted (paused, offstage) under the
+  // Regression: the Today list stays mounted (paused, offstage) under the
   // details route. Check-ins made on the details screen must not make its
   // providers notify each other mid-build when the list comes back.
-  testWidgets('check-ins on details show on the habits list after going back',
+  testWidgets('check-ins on details show on Today after going back',
       (tester) async {
     tester.view.physicalSize = const Size(420, 1600);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
-    await pumpHabitQuestApp(tester, repository: repo, clock: clock);
+    await pumpHabitQuestApp(
+      tester,
+      repository: repo,
+      clock: clock,
+      initialLocation: '/today',
+    );
     expect(find.byKey(const ValueKey('today-progress')), findsOneWidget);
     expect(find.text('0/1 done'), findsOneWidget);
 
@@ -224,7 +230,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(tester.takeException(), isNull);
-    expect(find.byType(HabitsScreen), findsOneWidget);
+    expect(find.byType(TodayScreen), findsOneWidget);
     expect(find.text('1/1 done'), findsOneWidget);
     expect(
       find.descendant(

@@ -112,17 +112,21 @@ void main() {
       projectRepository: repo,
       clock: clock,
       initialLocation: initialLocation,
+      // Written for the flags-off path (plain "New project", consistent
+      // actions); goal_habits_ui_test and welcome_screen_test cover the
+      // Release A one.
+      overrides: [flagsOffOverride],
     );
   }
 
   group('projects list', () {
-    testWidgets('the Projects tab lists active and archived projects with '
+    testWidgets('the Goals tab lists active and archived projects with '
         'their goals\' progress', (tester) async {
       await pumpHabitQuestApp(tester, clock: clock);
       await tester.tap(
         find.descendant(
           of: find.byType(NavigationBar),
-          matching: find.text('Projects'),
+          matching: find.text('Goals'),
         ),
       );
       await tester.pumpAndSettle();

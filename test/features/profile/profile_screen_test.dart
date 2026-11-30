@@ -22,7 +22,7 @@ import 'package:habit_quest/features/notifications/reminder_request.dart';
 import 'package:habit_quest/features/notifications/scheduler/fake_notification_scheduler.dart';
 import 'package:habit_quest/features/profile/profile_controller.dart';
 import 'package:habit_quest/features/profile/profile_screen.dart';
-import 'package:habit_quest/features/quest/quest_screen.dart';
+import 'package:habit_quest/features/today/today_screen.dart';
 import 'package:habit_quest/features/sync/connectivity.dart';
 import 'package:habit_quest/features/sync/sync_providers.dart';
 
@@ -171,9 +171,9 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
-    testWidgets('the Quest header avatar opens /profile', (tester) async {
-      await pumpProfile(tester, initialLocation: '/quest');
-      expect(find.byType(QuestScreen), findsOneWidget);
+    testWidgets('the Today header avatar opens /profile', (tester) async {
+      await pumpProfile(tester, initialLocation: '/today');
+      expect(find.byType(TodayScreen), findsOneWidget);
       expect(find.byKey(const ValueKey('logout-button')), findsNothing);
       await tester.tap(find.byKey(const ValueKey('profile-button')));
       await tester.pumpAndSettle();

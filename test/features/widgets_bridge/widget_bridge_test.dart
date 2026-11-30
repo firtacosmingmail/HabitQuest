@@ -232,22 +232,22 @@ void main() {
     });
 
     test('widgetDeepLinkLocation maps widget URIs to routes', () {
-      // Quotes stacked on Habits, so Back returns to Habits (replay bug).
+      // The retired Daily quote widget: Today, like "open".
       expect(
         widgetDeepLinkLocation(Uri.parse(WidgetConstants.quotesUri)),
-        AppRoutes.habitsQuotes,
+        AppRoutes.today,
       );
       expect(
         widgetDeepLinkLocation(Uri.parse('perseveo://quotes/saved')),
-        AppRoutes.habitsSavedQuotes,
+        AppRoutes.today,
       );
       expect(
         widgetDeepLinkLocation(Uri.parse(WidgetConstants.openUri)),
-        AppRoutes.habits,
+        AppRoutes.today,
       );
       expect(
         widgetDeepLinkLocation(Uri.parse(WidgetConstants.toggleUri('a'))),
-        AppRoutes.habits,
+        AppRoutes.today,
       );
       expect(widgetDeepLinkLocation(Uri.parse('/habits')), isNull);
       expect(

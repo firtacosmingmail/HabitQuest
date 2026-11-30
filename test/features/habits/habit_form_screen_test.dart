@@ -16,7 +16,18 @@ DateTime clock() => DateTime(2026, 1, 5, 9);
 Finder key(String k) => find.byKey(ValueKey(k));
 
 Future<void> tapVisible(WidgetTester tester, Finder finder) async {
-  await tester.ensureVisible(finder);
+  // Scroll the form itself until the target can be hit (the form is
+  // taller with the goal field, and the save bar sits at the bottom).
+  await tester.scrollUntilVisible(
+    finder.hitTestable(),
+    120,
+    scrollable: find
+        .descendant(
+          of: find.byType(HabitFormScreen),
+          matching: find.byType(Scrollable),
+        )
+        .first,
+  );
   await tester.pumpAndSettle();
   await tester.tap(finder);
   await tester.pumpAndSettle();
