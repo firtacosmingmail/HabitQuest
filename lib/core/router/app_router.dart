@@ -158,7 +158,9 @@ GoRouter createRouter({
                   GoRoute(
                     path: 'new',
                     parentNavigatorKey: rootNavigatorKey,
-                    builder: (_, _) => const HabitFormScreen(),
+                    builder: (_, state) => HabitFormScreen(
+                      goalId: state.uri.queryParameters['goal'],
+                    ),
                   ),
                   // Widget quote link: Quotes above Habits (Back → Habits).
                   GoRoute(

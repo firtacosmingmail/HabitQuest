@@ -12,6 +12,7 @@ import 'domain/providers.dart';
 import 'features/ads/ads_bootstrap.dart';
 import 'features/game/game_providers.dart';
 import 'features/game/game_repository.dart';
+import 'features/goal_habits/goal_habits_bootstrap.dart';
 import 'features/notifications/notifications_bootstrap.dart';
 import 'features/projects/data/goal_habits_migration.dart';
 import 'features/projects/data/hive_project_repository.dart';
@@ -72,7 +73,11 @@ Future<void> main() async {
       // (no-op on web; see docs/WIDGETS.md).
       child: const WidgetBridgeBootstrap(
         child: NotificationsBootstrap(
-          child: SyncBootstrap(child: AdsBootstrap(child: HabitQuestApp())),
+          child: SyncBootstrap(
+            child: GoalHabitsBootstrap(
+              child: AdsBootstrap(child: HabitQuestApp()),
+            ),
+          ),
         ),
       ),
     ),

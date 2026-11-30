@@ -53,6 +53,10 @@ abstract final class AppRoutes {
   static String habitDetails(String id) => '/habits/$id';
   static String editHabit(String id) => '/habits/$id/edit';
 
+  /// New habit with [goalId] pre-filled (Phase 4, "habits for this goal").
+  static String newHabitForGoal(String goalId) =>
+      '$newHabit?goal=${Uri.encodeQueryComponent(goalId)}';
+
   /// Project details: goals, time blocks, work split, sessions.
   static String projectDetails(String id) => '/projects/$id';
 
