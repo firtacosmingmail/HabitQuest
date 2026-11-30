@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 import 'app_colors.dart';
@@ -17,6 +18,15 @@ abstract final class AppTheme {
 
   static ThemeData get light => _build(Brightness.light);
   static ThemeData get dark => _build(Brightness.dark);
+
+  /// Status bar style for a theme of [brightness]: transparent bar, icons
+  /// that contrast with the background.
+  static SystemUiOverlayStyle statusBarStyle(Brightness brightness) {
+    final base = brightness == Brightness.dark
+        ? SystemUiOverlayStyle.light
+        : SystemUiOverlayStyle.dark;
+    return base.copyWith(statusBarColor: Colors.transparent);
+  }
 
   static ThemeData _build(Brightness brightness) {
     final isDark = brightness == Brightness.dark;
@@ -48,6 +58,11 @@ abstract final class AppTheme {
         scrolledUnderElevation: 0,
         backgroundColor: Colors.transparent,
         foregroundColor: scheme.onSurface,
+        // The bar is transparent, so Flutter cannot infer the status bar
+        // icons from its colour (it would pick light icons on the light
+        // pushed screens). Follow the theme: dark icons on light, light
+        // icons on dark.
+        systemOverlayStyle: statusBarStyle(brightness),
         titleTextStyle: textTheme.headlineSmall?.copyWith(
           color: scheme.onSurface,
         ),

@@ -7,10 +7,9 @@ import '../../features/projects/ui/missed_block_sheet.dart';
 import '../../features/onboarding/onboarding_providers.dart';
 import 'app_routes.dart';
 
-/// Bottom-navigation shell for the Habits / Projects / Calendar / Quest tabs.
+/// Bottom-navigation shell for the Today / Week / Goals tabs.
 ///
-/// App-wide overlays (e.g. game celebrations) can be added around the
-/// [navigationShell] here.
+/// App-wide overlays can be added around the [navigationShell] here.
 class AppShell extends ConsumerStatefulWidget {
   final StatefulNavigationShell navigationShell;
 
@@ -71,24 +70,22 @@ class _AppShellState extends ConsumerState<AppShell> {
         onDestinationSelected: _onTap,
         destinations: const [
           NavigationDestination(
-            icon: Icon(Icons.check_circle_outline_rounded),
-            selectedIcon: Icon(Icons.check_circle_rounded),
-            label: 'Habits',
+            key: ValueKey('tab-today'),
+            icon: Icon(Icons.wb_sunny_outlined),
+            selectedIcon: Icon(Icons.wb_sunny_rounded),
+            label: 'Today',
           ),
           NavigationDestination(
-            icon: Icon(Icons.rocket_launch_outlined),
-            selectedIcon: Icon(Icons.rocket_launch_rounded),
-            label: 'Projects',
+            key: ValueKey('tab-week'),
+            icon: Icon(Icons.view_week_outlined),
+            selectedIcon: Icon(Icons.view_week_rounded),
+            label: 'Week',
           ),
           NavigationDestination(
-            icon: Icon(Icons.calendar_month_outlined),
-            selectedIcon: Icon(Icons.calendar_month_rounded),
-            label: 'Calendar',
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.emoji_events_outlined),
-            selectedIcon: Icon(Icons.emoji_events_rounded),
-            label: 'Quest',
+            key: ValueKey('tab-goals'),
+            icon: Icon(Icons.flag_outlined),
+            selectedIcon: Icon(Icons.flag_rounded),
+            label: 'Goals',
           ),
         ],
       ),

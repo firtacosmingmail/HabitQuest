@@ -40,7 +40,8 @@ Future<void> main() async {
   // entries and the pull cursors. Must run before the queue loads.
   await migrateHiveProjectsStorage(syncQueue: queueStore, syncMeta: metaStore);
   // Phase 4: a goal's consistent actions become habits linked to the goal
-  // (one-off, idempotent; it creates habits, so it waits for the flag).
+  // (one-off, idempotent; it creates habits, so it follows the flag, which
+  // is ON by default since Release A: see FeatureFlags.releaseA).
   if (FeatureFlags.current.goalHabits) {
     await migrateHiveGoalHabits(syncQueue: queueStore);
   }

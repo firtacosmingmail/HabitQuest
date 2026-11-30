@@ -232,7 +232,7 @@ class SessionTile extends ConsumerWidget {
                       color: theme.colorScheme.onSurfaceVariant,
                     ),
                   ),
-                  if (showFocus) _StartFocusButton(session: s),
+                  if (showFocus) StartFocusButton(session: s),
                 ],
               ),
             ),
@@ -559,10 +559,10 @@ class NoteText extends StatelessWidget {
 
 /// 'Start focus' on a session: opens `/focus/start` for it, or `/focus`
 /// when this session's timer is already running.
-class _StartFocusButton extends ConsumerWidget {
+class StartFocusButton extends ConsumerWidget {
   final Session session;
 
-  const _StartFocusButton({required this.session});
+  const StartFocusButton({super.key, required this.session});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {

@@ -35,14 +35,11 @@ bool isWidgetRefreshUri(Uri? uri) =>
 
 /// The in-app location for a widget URI that opened the app (go_router
 /// sees the platform deep link with its host), or `null` if [uri] is not a
-/// widget URI. A check-off URI lands on the Habits tab (the check-off itself
+/// widget URI. A check-off URI lands on the Today tab (the check-off itself
 /// is done by the caller).
 ///
-/// The quotes link maps to the Quotes screen stacked on the Habits tab, never
-/// to a stack holding only Quotes: the link is then consumed by this one
-/// navigation, Back returns to Habits, and a later launcher start (which on
-/// Android 12+ resumes the same activity) shows Habits rather than replaying
-/// the Quotes screen.
+/// `perseveo://quotes` comes from the retired Daily quote widget (still on
+/// some home screens): it opens the Today tab, like `perseveo://open`.
 String? widgetDeepLinkLocation(Uri uri) {
   if (uri.scheme != WidgetConstants.urlScheme && uri.host.isEmpty) {
     return null;
@@ -50,20 +47,18 @@ String? widgetDeepLinkLocation(Uri uri) {
   if (!_isAppScheme(uri)) return null;
   switch (uri.host) {
     case WidgetConstants.quotesHost:
-      return uri.path == '/saved'
-          ? AppRoutes.habitsSavedQuotes
-          : AppRoutes.habitsQuotes;
+      return AppRoutes.today;
     case WidgetConstants.openHost:
-      return AppRoutes.habits;
+      return AppRoutes.today;
     case WidgetConstants.widgetHost:
-      return AppRoutes.habits;
+      return AppRoutes.today;
     case WidgetConstants.calendarHost:
-      // `/work-split` (any other path also lands on the Work split view:
-      // the calendar host has no other widget target).
+      // `/work-split` (any other path also lands on the Week tab: the
+      // calendar host has no other widget target).
       final date = parseWidgetDate(
         uri.queryParameters[WidgetConstants.dateParam],
       );
-      return AppRoutes.calendarWorkSplit(date == null ? null : dateKey(date));
+      return AppRoutes.weekOf(date == null ? null : dateKey(date));
     case WidgetConstants.projectsHost:
       final segments = uri.pathSegments.where((s) => s.isNotEmpty).toList();
       if (segments.isEmpty) return AppRoutes.projects;

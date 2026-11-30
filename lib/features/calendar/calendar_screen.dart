@@ -17,18 +17,20 @@ import 'widgets/day_cell.dart';
 import 'widgets/day_habit_list.dart';
 import 'widgets/day_task_list.dart';
 
-/// The Calendar tab's two views.
+/// The Week tab's two views.
 enum CalendarMode { month, workSplit }
 
-/// Calendar tab (`/calendar`), with a "Month | Work split" toggle:
+/// Week tab (`/week`), with a "Week | Month" toggle:
+/// * Week (the tab's default): the [WorkSplitView] week of every project's
+///   time blocks;
 /// * Month: a Monday-first month grid showing each day's habit progress and
 ///   plan-task delivery markers, with the selected day's due habits and
-///   tasks listed below;
-/// * Work split: the [WorkSplitView] week of every project's time blocks.
+///   tasks listed below.
 ///
 /// [initialMode] and [initialDate] come from the route
-/// (`/calendar?view=workSplit&date=yyyy-MM-dd`, the Work split widget's
-/// deep link): the view to open and the day whose week / month to show.
+/// (`/week?view=month&date=yyyy-MM-dd`; the Work split widget's deep link
+/// opens `/week?date=`): the view to open and the day whose week / month to
+/// show.
 class CalendarScreen extends ConsumerStatefulWidget {
   final CalendarMode initialMode;
   final DateTime? initialDate;
@@ -100,7 +102,7 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
                     children: [
                       Expanded(
                         child: Text(
-                          'Calendar',
+                          workSplit ? 'Week' : 'Month',
                           style: Theme.of(context).textTheme.headlineMedium,
                         ),
                       ),
@@ -127,19 +129,19 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
                     showSelectedIcon: false,
                     segments: const [
                       ButtonSegment(
+                        value: CalendarMode.workSplit,
+                        icon: Icon(Icons.view_week_rounded),
+                        label: Text(
+                          'Week',
+                          key: ValueKey('calendar-mode-work-split'),
+                        ),
+                      ),
+                      ButtonSegment(
                         value: CalendarMode.month,
                         icon: Icon(Icons.calendar_month_rounded),
                         label: Text(
                           'Month',
                           key: ValueKey('calendar-mode-month'),
-                        ),
-                      ),
-                      ButtonSegment(
-                        value: CalendarMode.workSplit,
-                        icon: Icon(Icons.view_week_rounded),
-                        label: Text(
-                          'Work split',
-                          key: ValueKey('calendar-mode-work-split'),
                         ),
                       ),
                     ],

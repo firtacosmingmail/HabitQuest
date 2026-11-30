@@ -3,27 +3,21 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../core/router/app_routes.dart';
-import '../../core/theme/app_colors.dart';
-import '../../core/theme/app_theme.dart';
 import '../../core/widgets/message_view.dart';
 import '../../data/models/completion_log.dart';
 import '../../data/models/habit.dart';
 import '../../domain/providers.dart';
 import '../../domain/streaks.dart';
-import '../ads/ad_placement.dart';
-import '../ads/ad_slot.dart';
-import '../game/ui/level_chip.dart';
 import '../goal_habits/goal_habits.dart';
 import '../goal_habits/goal_habits_providers.dart';
 import '../projects/models/projects_data.dart';
 import '../projects/projects_providers.dart';
-import '../quotes/widgets/quote_of_the_day_card.dart';
-import '../sync/ui/sync_status_indicator.dart';
 import 'widgets/habit_card.dart';
 import 'widgets/schedule_summary.dart';
 
-/// Habits tab (`/habits`): greeting + today's progress, habits due today
-/// with check-in buttons, other active habits and archived ones.
+/// All habits (`/habits`, stacked on the Today tab): habits due today with
+/// check-in buttons, the other active habits and the archived ones. No ads
+/// here: the Habits-list ad slot moved to the Today tab.
 class HabitsScreen extends ConsumerWidget {
   const HabitsScreen({super.key});
 
@@ -55,7 +49,19 @@ class HabitsScreen extends ConsumerWidget {
 
     final hasHabits = active.value?.isNotEmpty ?? false;
     return Scaffold(
-      body: SafeArea(bottom: false, child: body),
+      appBar: AppBar(
+        title: const Text('All habits'),
+        // Reached with go() (e.g. after deleting a habit): back to Today.
+        leading: context.canPop()
+            ? null
+            : IconButton(
+                key: const ValueKey('all-habits-back'),
+                tooltip: 'Today',
+                onPressed: () => context.go(AppRoutes.today),
+                icon: const Icon(Icons.arrow_back_rounded),
+              ),
+      ),
+      body: body,
       floatingActionButton: hasHabits
           ? FloatingActionButton.extended(
               key: const ValueKey('new-habit-fab'),
@@ -83,11 +89,8 @@ class _HabitsList extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final today = ref.watch(todayProvider);
-    final now = ref.watch(clockProvider)();
     final dueIds = due.map((h) => h.id).toSet();
     final others = active.where((h) => !dueIds.contains(h.id)).toList();
-    final done = due.where((h) => log.isCompleted(h.id, today)).length;
     // Watched here (a long-lived element) rather than in each tile, so the
     // subscriptions survive a habit moving between sections.
     final streaks = <String, StreakInfo?>{
@@ -95,26 +98,14 @@ class _HabitsList extends ConsumerWidget {
         h.id: ref.watch(streakProvider(h.id)),
     };
 
-    // Inline ads go between whole cards (see habitsListAdAfter), counted
-    // across the Today and Other sections; archived cards get none.
-    final cardCount = due.length + others.length;
-    var position = 0;
-    List<Widget> tileWithAd(Habit h, {required bool canCheckIn}) {
-      position++;
-      return [
-        _HabitTile(
-          habit: h,
-          log: log,
-          streak: streaks[h.id],
-          canCheckIn: canCheckIn,
-        ),
-        if (habitsListAdAfter(position, cardCount))
-          AdSlot(
-            key: ValueKey('habits-ad-$position'),
-            placement: AdPlacement.habitsList,
-          ),
-      ];
-    }
+    List<Widget> tileFor(Habit h, {required bool canCheckIn}) => [
+      _HabitTile(
+        habit: h,
+        log: log,
+        streak: streaks[h.id],
+        canCheckIn: canCheckIn,
+      ),
+    ];
 
     // Phase 4 (FeatureFlags.goalHabits): within each section, habits are
     // grouped by goal, "Not linked to a goal" last. Without any linked
@@ -129,27 +120,21 @@ class _HabitsList extends ConsumerWidget {
           : const <HabitGoalGroup>[];
       if (groups.every((g) => g.isUnlinked)) {
         return [
-          for (final h in habits) ...tileWithAd(h, canCheckIn: canCheckIn),
+          for (final h in habits) ...tileFor(h, canCheckIn: canCheckIn),
         ];
       }
       return [
         for (final g in groups) ...[
           _GoalGroupLabel(group: g),
-          for (final h in g.habits) ...tileWithAd(h, canCheckIn: canCheckIn),
+          for (final h in g.habits) ...tileFor(h, canCheckIn: canCheckIn),
         ],
       ];
     }
 
     return ListView(
+      key: const ValueKey('all-habits-list'),
       padding: const EdgeInsets.only(bottom: 112),
       children: [
-        _Header(
-          greeting: greetingFor(now),
-          done: done,
-          due: due.length,
-          showProgress: active.isNotEmpty,
-        ),
-        const QuoteOfTheDayCard(),
         if (active.isEmpty)
           const HabitsEmptyState()
         else ...[
@@ -166,129 +151,6 @@ class _HabitsList extends ConsumerWidget {
         if (archived.isNotEmpty)
           _ArchivedSection(archived: archived, log: log, streaks: streaks),
       ],
-    );
-  }
-}
-
-/// "Good morning", "Good afternoon" or "Good evening".
-String greetingFor(DateTime now) {
-  if (now.hour < 12) return 'Good morning ☀️';
-  if (now.hour < 18) return 'Good afternoon 🌤️';
-  return 'Good evening 🌙';
-}
-
-class _Header extends StatelessWidget {
-  final String greeting;
-  final int done;
-  final int due;
-  final bool showProgress;
-
-  const _Header({
-    required this.greeting,
-    required this.done,
-    required this.due,
-    required this.showProgress,
-  });
-
-  String get _tagline {
-    if (due == 0) return 'A free day. Rest is part of the quest.';
-    if (done == due) return 'Perfect day! You crushed it 🎉';
-    if (done == 0) return "Let's get the ball rolling!";
-    if (done * 2 >= due) return 'Over halfway there, keep going!';
-    return 'Nice start, keep it up!';
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
-    final fraction = due == 0 ? 1.0 : done / due;
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(20, 16, 20, 4),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Wrap(
-            spacing: 12,
-            runSpacing: 8,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            alignment: WrapAlignment.spaceBetween,
-            children: [
-              Text(greeting, style: theme.textTheme.headlineMedium),
-              const Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  SyncStatusIndicator(),
-                  SizedBox(width: 8),
-                  LevelChip(),
-                ],
-              ),
-            ],
-          ),
-          if (showProgress) ...[
-            const SizedBox(height: 12),
-            Container(
-              padding: const EdgeInsets.all(16),
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(AppTheme.radius),
-                gradient: LinearGradient(
-                  colors: [scheme.primary, AppColors.sky],
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
-                ),
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      Expanded(
-                        child: Text(
-                          "Today's progress",
-                          style: theme.textTheme.titleMedium?.copyWith(
-                            color: Colors.white,
-                            fontWeight: FontWeight.w800,
-                          ),
-                        ),
-                      ),
-                      Text(
-                        '$done/$due done',
-                        key: const ValueKey('today-progress'),
-                        style: theme.textTheme.titleLarge?.copyWith(
-                          color: Colors.white,
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 10),
-                  ClipRRect(
-                    borderRadius: BorderRadius.circular(8),
-                    child: TweenAnimationBuilder<double>(
-                      tween: Tween(end: fraction),
-                      duration: const Duration(milliseconds: 400),
-                      curve: Curves.easeOutCubic,
-                      builder: (context, v, _) => LinearProgressIndicator(
-                        value: v,
-                        minHeight: 10,
-                        color: AppColors.sunshine,
-                        backgroundColor: Colors.white.withValues(alpha: 0.3),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  Text(
-                    _tagline,
-                    style: theme.textTheme.bodyMedium?.copyWith(
-                      color: Colors.white,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ],
-        ],
-      ),
     );
   }
 }

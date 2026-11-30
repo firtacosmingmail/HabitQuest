@@ -47,7 +47,7 @@ class ProjectsScreen extends ConsumerWidget {
           Padding(
             padding: const EdgeInsets.fromLTRB(20, 16, 20, 4),
             child: Text(
-              'Projects 🚀',
+              'Goals 🎯',
               style: Theme.of(context).textTheme.headlineMedium,
             ),
           ),

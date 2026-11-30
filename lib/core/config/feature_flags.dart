@@ -1,8 +1,11 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-/// Compile-time switches for unfinished work, one per implementation-plan
-/// phase. Every flag is OFF unless turned on with a `--dart-define`, so a
-/// half-built feature can merge into main without reaching users.
+/// Compile-time switches, one per implementation-plan phase.
+///
+/// The Release A flags ([focusTimer], [missedBlock], [onboarding],
+/// [goalHabits]) are ON by default ([FeatureFlags.releaseA]); [paywall] and
+/// [ai] stay OFF unless turned on with a `--dart-define`, so half-built work
+/// can merge into main without reaching users.
 ///
 /// Turn flags on for a local run (any of `true`, `1`, `yes`, `on`):
 ///
@@ -13,7 +16,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 ///
 /// or put them in a gitignored `env/*.json` and use
 /// `--dart-define-from-file=env/local.json`. A flag that is explicitly
-/// off (`false`, `0`, `no`, `off`) stays off even with `FF_ALL=true`.
+/// off (`false`, `0`, `no`, `off`) stays off even with `FF_ALL=true`, and
+/// a Release A flag can be turned off that way (e.g. `FF_ONBOARDING=false`).
 ///
 /// Code reads flags through [featureFlagsProvider] (override it in tests),
 /// or [FeatureFlags.current] where there is no `ref`.
@@ -45,8 +49,16 @@ class FeatureFlags {
     this.ai = false,
   });
 
-  /// Every flag off: what users get.
+  /// Every flag off.
   static const off = FeatureFlags();
+
+  /// Release A: what users get (the defaults of [FeatureFlags.resolve]).
+  static const releaseA = FeatureFlags(
+    focusTimer: true,
+    missedBlock: true,
+    onboarding: true,
+    goalHabits: true,
+  );
 
   /// Every flag on (handy in tests).
   static const all = FeatureFlags(
@@ -67,7 +79,8 @@ class FeatureFlags {
   static const paywallDefine = 'FF_PAYWALL';
   static const aiDefine = 'FF_AI';
 
-  /// Pure resolution from raw define values ('' = not set).
+  /// Pure resolution from raw define values ('' = not set). An unset flag
+  /// takes its [releaseA] default, or ON with [all] on.
   factory FeatureFlags.resolve({
     String all = '',
     String focusTimer = '',
@@ -78,14 +91,16 @@ class FeatureFlags {
     String ai = '',
   }) {
     final allOn = _parse(all) ?? false;
-    bool pick(String raw) => _parse(raw) ?? allOn;
+    bool pick(String raw, bool byDefault) =>
+        _parse(raw) ?? (allOn || byDefault);
+    const d = releaseA;
     return FeatureFlags(
-      focusTimer: pick(focusTimer),
-      missedBlock: pick(missedBlock),
-      onboarding: pick(onboarding),
-      goalHabits: pick(goalHabits),
-      paywall: pick(paywall),
-      ai: pick(ai),
+      focusTimer: pick(focusTimer, d.focusTimer),
+      missedBlock: pick(missedBlock, d.missedBlock),
+      onboarding: pick(onboarding, d.onboarding),
+      goalHabits: pick(goalHabits, d.goalHabits),
+      paywall: pick(paywall, d.paywall),
+      ai: pick(ai, d.ai),
     );
   }
 

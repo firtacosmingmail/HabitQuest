@@ -8,17 +8,17 @@ const kReminderTemplates = <String>[
   '🔥 Keep your streak alive: {emoji} {name}!',
   '⚔️ A new quest awaits: {emoji} {name}',
   '🌟 Hero time! {emoji} {name} is calling',
-  '🚀 Level up today with {emoji} {name}',
+  '🚀 One step closer today: {emoji} {name}',
   '💪 You\'ve got this: {emoji} {name}',
   '🎯 Quick win ahead: {emoji} {name}',
   '🐉 Slay the day — {emoji} {name}!',
-  '✨ XP is waiting: {emoji} {name}',
+  '✨ Time for {emoji} {name}',
 ];
 
 /// Body lines shown under the title, rotated with the same seed.
 const kReminderBodies = <String>[
   'Tap to check in and grow your streak.',
-  'Check in now and earn your XP ✨',
+  'Check in now: every day counts ✨',
   'Small steps, big adventure. Check in!',
   'Your future self says thanks 🙌',
 ];
