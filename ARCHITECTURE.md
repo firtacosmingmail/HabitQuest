@@ -13,6 +13,8 @@ lib/
   app.dart                   HabitQuestApp (MaterialApp.router, light/dark themes)
   core/
     constants/habit_defaults.dart  HabitDefaults: emoji choices, weekday labels
+    config/env.dart          per-environment backend, AdMob and OAuth settings
+    config/feature_flags.dart  FeatureFlags + featureFlagsProvider (FF_* dart-defines, all off by default)
     router/app_routes.dart   AppRoutes: path constants + helpers
     router/app_router.dart   createRouter(), routerProvider
     router/app_shell.dart    AppShell: bottom NavigationBar (put app-wide overlays here)
@@ -47,6 +49,9 @@ lib/
                      quotes_cache.dart (hive box quotes_cache)
     game/            game engine (logic) + celebration UI — see README there
     notifications/   reminder scheduling — see README there
+    ads/             AdMob banners, consent (UMP + ATT), AdSlot; see README "Advertising"
+    entitlements/    Entitlements (plan, maxActiveProjects, aiBreakdown, aiReview, showAds)
+                     + entitlementsProvider (always the free plan for now)
     projects/        Projects/goals/plan/time blocks/consistent actions/sessions: models,
                      Hive storage, ProjectService, providers, session expansion
                      and overlap rules — see docs/PROJECTS.md (no UI yet)
@@ -158,6 +163,23 @@ Stream<HabitChangeEvent> habitChanges      // broadcast {type, habit, previous?,
 | `routerProvider` (core/router) | `Provider<GoRouter>` |
 
 Pass `dateOnly(...)` values as family keys.
+
+### Entitlements and feature flags
+
+Two different switches, kept apart on purpose:
+
+- **`FeatureFlags`** (`lib/core/config/feature_flags.dart`,
+  `featureFlagsProvider`): is this *build* allowed to show an unfinished
+  feature? Compile-time, from `FF_*` dart-defines, all off by default
+  (README "Feature flags").
+- **`Entitlements`** (`lib/features/entitlements/entitlements.dart`,
+  `entitlementsProvider`): what may *this account* use (plan, project limit,
+  AI, ads)? Always `Entitlements.free` for now: no limits, AI off,
+  `showAds = true`. Features ask for a capability (`showAds`,
+  `aiBreakdown`, …), never for the plan name.
+
+Ads combine an entitlement with a build switch: `adsVisibleProvider` =
+`entitlements.showAds && AdConfig.enabled` (`ADS_ENABLED`).
 
 ### Quote providers (`lib/features/quotes/quotes_providers.dart`)
 

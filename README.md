@@ -309,6 +309,37 @@ data. That is why it is committed in `env.dart`. The `service_role` (secret)
 key bypasses all of that and must **never** be put in the app, in
 `env.dart`, or in any define.
 
+### Feature flags
+
+Unfinished features merge into main behind compile-time flags in
+[`lib/core/config/feature_flags.dart`](lib/core/config/feature_flags.dart),
+one per implementation-plan phase. **Every flag is off by default**
+(release and debug alike), so users never see half-built work. Turn them
+on for a local run with `--dart-define` (`true`, `1`, `yes` or `on`):
+
+| Define | Flag | Feature |
+|---|---|---|
+| `FF_FOCUS_TIMER` | `focusTimer` | Focus timer, its reminders and widget |
+| `FF_MISSED_BLOCK` | `missedBlock` | The missed-block path |
+| `FF_ONBOARDING` | `onboarding` | Onboarding |
+| `FF_GOAL_HABITS` | `goalHabits` | Habits linked to goals |
+| `FF_PAYWALL` | `paywall` | Paywall and paid plans |
+| `FF_AI` | `ai` | AI breakdown and review |
+| `FF_ALL` | all of the above | Every flag on (an explicit `FF_X=false` still wins) |
+
+```sh
+flutter run --dart-define=FF_FOCUS_TIMER=true
+flutter run --dart-define=FF_ALL=true --dart-define=FF_PAYWALL=false
+# or add them to your gitignored env/local.json:
+#   { "FF_FOCUS_TIMER": "true" }
+flutter run --dart-define-from-file=env/local.json
+```
+
+Code reads them through `featureFlagsProvider` (override it in tests, e.g.
+`featureFlagsProvider.overrideWithValue(FeatureFlags.all)`), or
+`FeatureFlags.current` where there is no `ref`. Never turn a flag on in a
+release build until the feature is finished.
+
 **Session storage**: the session (access + refresh token) is kept with
 `flutter_secure_storage`: Keychain on iOS, Keystore-backed encrypted
 preferences on Android, and on web an encrypted value in `localStorage`
@@ -502,6 +533,14 @@ and unit IDs in `lib/core/config/env.dart`, `ios/Runner/Info.plist` and
   non-modular private headers, which current Xcode otherwise rejects.
 
 ### Code
+
+**Who sees ads:** ads show only when `adsVisibleProvider` is true, that is
+when the account's `Entitlements.showAds` is true (free plan) **and** the
+build allows ads (`ADS_ENABLED` is not off). `AdSlot` renders nothing and
+`AdsBootstrap` skips consent/ATT otherwise. Today every account is on the
+free plan (`entitlementsProvider` in `lib/features/entitlements/`), so
+everyone sees ads exactly as before; paid plans (later, behind
+`FF_PAYWALL`) will hide them.
 
 `lib/features/ads/`: `AdService` (interface), `NoopAdService` (web, tests,
 `ADS_ENABLED=false`, desktop), `GoogleAdService` (consent + banners,
