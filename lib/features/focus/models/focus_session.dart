@@ -73,14 +73,14 @@ class FocusSession {
     required DateTime createdAt,
     required DateTime updatedAt,
     DateTime? deletedAt,
-  })  : date = dateOnly(date),
-        startedAt = startedAt.toUtc(),
-        plannedEnd = plannedEnd.toUtc(),
-        pausedAt = pausedAt?.toUtc(),
-        endedAt = endedAt?.toUtc(),
-        createdAt = createdAt.toUtc(),
-        updatedAt = updatedAt.toUtc(),
-        deletedAt = deletedAt?.toUtc();
+  }) : date = dateOnly(date),
+       startedAt = startedAt.toUtc(),
+       plannedEnd = plannedEnd.toUtc(),
+       pausedAt = pausedAt?.toUtc(),
+       endedAt = endedAt?.toUtc(),
+       createdAt = createdAt.toUtc(),
+       updatedAt = updatedAt.toUtc(),
+       deletedAt = deletedAt?.toUtc();
 
   bool get isDeleted => deletedAt != null;
 
@@ -102,8 +102,7 @@ class FocusSession {
   /// never past the end).
   Duration focusedAt(DateTime now) {
     final stop = endedAt ?? pausedAt ?? _min(now.toUtc(), plannedEnd);
-    final d = stop.difference(startedAt) -
-        Duration(seconds: pausedSeconds);
+    final d = stop.difference(startedAt) - Duration(seconds: pausedSeconds);
     return d.isNegative ? Duration.zero : d;
   }
 
@@ -116,8 +115,7 @@ class FocusSession {
   }
 
   /// Running and [plannedEnd] has passed: the block is done.
-  bool isDueAt(DateTime now) =>
-      isRunning && !now.toUtc().isBefore(plannedEnd);
+  bool isDueAt(DateTime now) => isRunning && !now.toUtc().isBefore(plannedEnd);
 
   static DateTime _min(DateTime a, DateTime b) => a.isBefore(b) ? a : b;
 
@@ -129,37 +127,36 @@ class FocusSession {
     FocusOutcome? Function()? outcome,
     DateTime? updatedAt,
     DateTime? Function()? deletedAt,
-  }) =>
-      FocusSession(
-        id: id,
-        timeBlockId: timeBlockId,
-        date: date,
-        startedAt: startedAt,
-        plannedEnd: plannedEnd ?? this.plannedEnd,
-        pausedAt: pausedAt != null ? pausedAt() : this.pausedAt,
-        pausedSeconds: pausedSeconds ?? this.pausedSeconds,
-        endedAt: endedAt != null ? endedAt() : this.endedAt,
-        outcome: outcome != null ? outcome() : this.outcome,
-        createdAt: createdAt,
-        updatedAt: updatedAt ?? this.updatedAt,
-        deletedAt: deletedAt != null ? deletedAt() : this.deletedAt,
-      );
+  }) => FocusSession(
+    id: id,
+    timeBlockId: timeBlockId,
+    date: date,
+    startedAt: startedAt,
+    plannedEnd: plannedEnd ?? this.plannedEnd,
+    pausedAt: pausedAt != null ? pausedAt() : this.pausedAt,
+    pausedSeconds: pausedSeconds ?? this.pausedSeconds,
+    endedAt: endedAt != null ? endedAt() : this.endedAt,
+    outcome: outcome != null ? outcome() : this.outcome,
+    createdAt: createdAt,
+    updatedAt: updatedAt ?? this.updatedAt,
+    deletedAt: deletedAt != null ? deletedAt() : this.deletedAt,
+  );
 
   /// Contract JSON (docs/FOCUS.md, supabase/API.md "focus-sessions").
   Map<String, dynamic> toJson() => {
-        'id': id,
-        'timeBlockId': timeBlockId,
-        'date': dateKey(date),
-        'startedAt': formatTimestamp(startedAt),
-        'plannedEnd': formatTimestamp(plannedEnd),
-        'pausedAt': formatOptionalTimestamp(pausedAt),
-        'pausedSeconds': pausedSeconds,
-        'endedAt': formatOptionalTimestamp(endedAt),
-        'outcome': outcome?.name,
-        'createdAt': formatTimestamp(createdAt),
-        'updatedAt': formatTimestamp(updatedAt),
-        'deletedAt': formatOptionalTimestamp(deletedAt),
-      };
+    'id': id,
+    'timeBlockId': timeBlockId,
+    'date': dateKey(date),
+    'startedAt': formatTimestamp(startedAt),
+    'plannedEnd': formatTimestamp(plannedEnd),
+    'pausedAt': formatOptionalTimestamp(pausedAt),
+    'pausedSeconds': pausedSeconds,
+    'endedAt': formatOptionalTimestamp(endedAt),
+    'outcome': outcome?.name,
+    'createdAt': formatTimestamp(createdAt),
+    'updatedAt': formatTimestamp(updatedAt),
+    'deletedAt': formatOptionalTimestamp(deletedAt),
+  };
 
   factory FocusSession.fromJson(Map<String, dynamic> json) {
     final outcome = json['outcome'] as String?;
@@ -202,10 +199,23 @@ class FocusSession {
       other.deletedAt == deletedAt;
 
   @override
-  int get hashCode => Object.hash(id, timeBlockId, date, startedAt, plannedEnd,
-      pausedAt, pausedSeconds, endedAt, outcome, createdAt, updatedAt, deletedAt);
+  int get hashCode => Object.hash(
+    id,
+    timeBlockId,
+    date,
+    startedAt,
+    plannedEnd,
+    pausedAt,
+    pausedSeconds,
+    endedAt,
+    outcome,
+    createdAt,
+    updatedAt,
+    deletedAt,
+  );
 
   @override
-  String toString() => 'FocusSession($id, $timeBlockId ${dateKey(date)}, '
+  String toString() =>
+      'FocusSession($id, $timeBlockId ${dateKey(date)}, '
       '${isEnded ? outcome!.name : (isPaused ? 'paused' : 'running')})';
 }

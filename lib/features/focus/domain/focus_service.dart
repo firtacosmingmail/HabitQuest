@@ -59,8 +59,8 @@ class FocusService {
     required this.scheduler,
     DateTime Function()? now,
     String Function()? idGenerator,
-  })  : _now = now ?? DateTime.now,
-        _newId = idGenerator ?? const Uuid().v4;
+  }) : _now = now ?? DateTime.now,
+       _newId = idGenerator ?? const Uuid().v4;
 
   ProjectRepository get _repository => projects.repository;
 
@@ -108,9 +108,8 @@ class FocusService {
 
   /// The planned length of [block]'s sessions.
   static Duration blockLength(TimeBlock block) => Duration(
-        minutes:
-            block.endTime.minutesOfDay - block.startTime.minutesOfDay,
-      );
+    minutes: block.endTime.minutesOfDay - block.startTime.minutesOfDay,
+  );
 
   /// Label shown for a block: its label, else its project's name.
   String labelOf(String timeBlockId) {
@@ -132,9 +131,9 @@ class FocusService {
     _remote = projects.remoteChanges
         .where((e) => e.kind == ProjectEntityKind.focusSession)
         .listen((e) {
-      _events.add(FocusEvent(FocusEventType.synced, e.focusSession!));
-      _syncNotification();
-    });
+          _events.add(FocusEvent(FocusEventType.synced, e.focusSession!));
+          _syncNotification();
+        });
     await scheduler.initialize();
     await refresh();
   }
@@ -174,7 +173,8 @@ class FocusService {
   }) async {
     final current = active;
     if (current != null) throw FocusSessionActiveException(current);
-    final block = projects.data.timeBlock(timeBlockId) ??
+    final block =
+        projects.data.timeBlock(timeBlockId) ??
         (throw StateError('Unknown time block: $timeBlockId'));
     final d = dateOnly(date);
     final now = _now();
@@ -183,7 +183,10 @@ class FocusService {
     }
     if (!hasSessionOn(block, date: d)) {
       throw ArgumentError.value(
-          date, 'date', 'no session of $timeBlockId that day');
+        date,
+        'date',
+        'no session of $timeBlockId that day',
+      );
     }
     final length = duration ?? blockLength(block);
     if (length <= Duration.zero) {
@@ -228,9 +231,10 @@ class FocusService {
     final s = _activeOrThrow();
     if (!s.isPaused) throw StateError('Not paused: ${s.id}');
     final now = _now();
-    final r = _unpaused(s, now).copyWith(
-      updatedAt: nextStamp(now, s.updatedAt),
-    );
+    final r = _unpaused(
+      s,
+      now,
+    ).copyWith(updatedAt: nextStamp(now, s.updatedAt));
     await _save(r);
     _events.add(FocusEvent(FocusEventType.resumed, r));
     await _syncNotification();
@@ -275,8 +279,12 @@ class FocusService {
         debugPrint('Focus: could not mark ${f.timeBlockId} attended: $e');
       }
     }
-    final event = FocusEvent(FocusEventType.finished, f,
-        attended: attended, reachedEnd: reachedEnd);
+    final event = FocusEvent(
+      FocusEventType.finished,
+      f,
+      attended: attended,
+      reachedEnd: reachedEnd,
+    );
     _events.add(event);
     await _syncNotification();
     return event;

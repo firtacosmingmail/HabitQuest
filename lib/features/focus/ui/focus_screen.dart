@@ -76,18 +76,24 @@ class _FocusScreenState extends ConsumerState<FocusScreen> {
     final service = ref.read(focusServiceProvider);
     final active = service.active;
     if (active != null) {
-      final sameSession = active.timeBlockId == blockId &&
+      final sameSession =
+          active.timeBlockId == blockId &&
           (widget.startDate == null || active.date == widget.startDate);
       if (!sameSession) {
-        setState(() => _note = 'Another block is already running. '
-            'Finish or stop it first.');
+        setState(
+          () => _note =
+              'Another block is already running. '
+              'Finish or stop it first.',
+        );
       }
       return;
     }
-    await _run(() => service.start(
-          timeBlockId: blockId,
-          date: widget.startDate ?? ref.read(todayProvider),
-        ));
+    await _run(
+      () => service.start(
+        timeBlockId: blockId,
+        date: widget.startDate ?? ref.read(todayProvider),
+      ),
+    );
   }
 
   void _tick() {
@@ -351,7 +357,8 @@ class _Ended extends StatelessWidget {
       message = '$minutes min on $label. Marked as attended.';
     } else {
       title = 'Saved';
-      message = '$minutes min on $label. A short session still moves '
+      message =
+          '$minutes min on $label. A short session still moves '
           'things along.';
     }
     return MessageView(

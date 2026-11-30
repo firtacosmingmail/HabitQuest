@@ -58,7 +58,8 @@ class FocusEvent {
   int get hashCode => Object.hash(type, session, attended, reachedEnd);
 
   @override
-  String toString() => 'FocusEvent(${type.name}, ${session.id}'
+  String toString() =>
+      'FocusEvent(${type.name}, ${session.id}'
       '${attended ? ', attended' : ''}${reachedEnd ? ', reached end' : ''})';
 }
 
