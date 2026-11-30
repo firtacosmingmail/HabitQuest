@@ -45,4 +45,16 @@ class HomeWidgetStore implements WidgetStore {
       developer.log('Widget refresh skipped: $e', name: 'WidgetBridge');
     }
   }
+
+  @override
+  Future<void> refreshFocusWidget() async {
+    try {
+      await HomeWidget.updateWidget(
+        qualifiedAndroidName: WidgetConstants.androidFocusProvider,
+        iOSName: WidgetConstants.iosFocusKind,
+      );
+    } on Object catch (e) {
+      developer.log('Widget refresh skipped: $e', name: 'WidgetBridge');
+    }
+  }
 }

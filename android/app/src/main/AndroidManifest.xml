@@ -40,7 +40,8 @@
             </intent-filter>
             <!-- Home-screen widget links (docs/WIDGETS.md): perseveo://open,
                  perseveo://quotes, perseveo://widget/toggle?habitId=...,
-                 perseveo://calendar/work-split?date=..., perseveo://projects/<id> -->
+                 perseveo://calendar/work-split?date=..., perseveo://projects/<id>,
+                 perseveo://focus -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW"/>
                 <category android:name="android.intent.category.DEFAULT"/>
@@ -50,6 +51,7 @@
                 <data android:scheme="perseveo" android:host="widget"/>
                 <data android:scheme="perseveo" android:host="calendar"/>
                 <data android:scheme="perseveo" android:host="projects"/>
+                <data android:scheme="perseveo" android:host="focus"/>
             </intent-filter>
             <meta-data
               android:name="flutter_deeplinking_enabled"

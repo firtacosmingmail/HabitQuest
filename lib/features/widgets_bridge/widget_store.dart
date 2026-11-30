@@ -16,6 +16,9 @@ abstract interface class WidgetStore {
   /// Asks the Work split widget (`WidgetConstants.androidWorkSplitProvider`
   /// / `iosWorkSplitKind`) to redraw.
   Future<void> refreshWorkSplitWidget();
+
+  /// Asks the Focus widget to redraw (it reads `focus` in the snapshot).
+  Future<void> refreshFocusWidget();
 }
 
 /// In-memory [WidgetStore] for tests.
@@ -47,4 +50,10 @@ class MemoryWidgetStore implements WidgetStore {
 
   @override
   Future<void> refreshWorkSplitWidget() async => workSplitRefreshCount++;
+
+  /// Number of [refreshFocusWidget] calls.
+  int focusRefreshCount = 0;
+
+  @override
+  Future<void> refreshFocusWidget() async => focusRefreshCount++;
 }

@@ -148,6 +148,7 @@ void main() {
       'totalCount',
       'quote',
       'upcoming',
+      'focus',
     ]);
     expect(json['state'], 'ok');
     expect(json['generatedAt'], now.toUtc().toIso8601String());
