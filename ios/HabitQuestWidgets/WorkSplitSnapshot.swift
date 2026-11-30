@@ -70,14 +70,17 @@ struct WorkSplitSnapshot: Decodable {
     }
 
     /// `color` is ARGB `0xAARRGGBB` (unsigned 32-bit), `colorHex` `#RRGGBB`.
-    var tint: Color {
-      if let argb = color { return Color(rgb: UInt32(truncatingIfNeeded: argb)) }
+    var tint: Color { Color(rgb: rgb) }
+
+    /// The colour as `0xRRGGBB` (the brand colour when neither field is usable).
+    var rgb: UInt32 {
+      if let argb = color { return UInt32(truncatingIfNeeded: argb) & 0xFF_FFFF }
       if let hex = colorHex?.trimmingCharacters(in: CharacterSet(charactersIn: "#")),
         let value = UInt32(hex, radix: 16)
       {
-        return Color(rgb: value)
+        return value & 0xFF_FFFF
       }
-      return WorkSplitPalette.brand
+      return WorkSplitPalette.brandRGB
     }
   }
 
@@ -218,6 +221,46 @@ struct WorkSplitSnapshot: Decodable {
   func tint(forProject id: String) -> Color {
     projects[id]?.tint ?? WorkSplitPalette.brand
   }
+
+  /// Light or dark text for a label drawn on the project's colour.
+  func textColor(onProject id: String) -> Color {
+    WorkSplitPalette.textColor(onRGB: projects[id]?.rgb ?? WorkSplitPalette.brandRGB)
+  }
+
+  /// The project name as the main text, the block's own label as detail.
+  func title(for session: Session) -> WorkSplitSessionTitle {
+    WorkSplitSessionTitle(projectName: projects[session.projectId]?.name, label: session.label)
+  }
+}
+
+/// What a session shows as text: the [project] name as the main line and
+/// the block's own label as [detail], only when it differs from the project
+/// name (the snapshot's `label` falls back to the project name, so a block
+/// without a label has no detail). A session whose project is missing shows
+/// its label.
+struct WorkSplitSessionTitle: Equatable {
+  let project: String
+  let detail: String?
+
+  init(project: String, detail: String?) {
+    self.project = project
+    self.detail = detail
+  }
+
+  init(projectName: String?, label: String) {
+    let name = (projectName ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+    let own = label.trimmingCharacters(in: .whitespacesAndNewlines)
+    if name.isEmpty {
+      self.init(project: own, detail: nil)
+    } else if own.isEmpty || own.caseInsensitiveCompare(name) == .orderedSame {
+      self.init(project: name, detail: nil)
+    } else {
+      self.init(project: name, detail: own)
+    }
+  }
+
+  /// One line, for tight space: "Project · label" (or just "Project").
+  var inline: String { detail.map { "\(project) · \($0)" } ?? project }
 }
 
 /// The local-calendar arithmetic used by every display: ISO weeks (Monday
@@ -463,12 +506,36 @@ enum WorkSplitTimeline {
 
 /// The app palette (lib/core/theme/app_colors.dart), light and dark.
 enum WorkSplitPalette {
-  static let brand = Color(rgb: 0x7C4DFF)  // grape
+  static let brandRGB: UInt32 = 0x7C4DFF
+  static let brand = Color(rgb: brandRGB)  // grape
+  /// Text on light project colours (near-black) and on dark ones.
+  static let darkTextRGB: UInt32 = 0x1C1B1F
+  static let lightTextRGB: UInt32 = 0xFFFFFF
   static let deadline = Color(rgb: 0xFF6B6B)  // coral
   static let attended = Color(rgb: 0x2EC4B6)  // mint
   static let background = dynamic(light: 0xFFF8F0, dark: 0x17142B)
   static let surface = dynamic(light: 0xFFFFFF, dark: 0x221E3D)
   static let grid = dynamic(light: 0xEDE6F7, dark: 0x2E2950)
+
+  /// WCAG relative luminance (0...1) of `0xRRGGBB`.
+  static func luminance(_ rgb: UInt32) -> Double {
+    func channel(_ shift: UInt32) -> Double {
+      let c = Double((rgb >> shift) & 0xFF) / 255
+      return c <= 0.03928 ? c / 12.92 : pow((c + 0.055) / 1.055, 2.4)
+    }
+    return 0.2126 * channel(16) + 0.7152 * channel(8) + 0.0722 * channel(0)
+  }
+
+  /// The text colour (`0xRRGGBB`) with the higher WCAG contrast on `rgb`.
+  /// The block colour is the same in light and dark mode, so the choice is too.
+  static func textRGB(onRGB rgb: UInt32) -> UInt32 {
+    let bg = luminance(rgb)
+    let withLight = (luminance(lightTextRGB) + 0.05) / (bg + 0.05)
+    let withDark = (bg + 0.05) / (luminance(darkTextRGB) + 0.05)
+    return withLight >= withDark ? lightTextRGB : darkTextRGB
+  }
+
+  static func textColor(onRGB rgb: UInt32) -> Color { Color(rgb: textRGB(onRGB: rgb)) }
 
   static func dynamic(light: UInt32, dark: UInt32) -> Color {
     Color(

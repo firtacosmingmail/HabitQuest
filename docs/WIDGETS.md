@@ -443,6 +443,27 @@ projects × 3 daily blocks) stays under 64 KB; a typical one is a few KB.
   run for more than a month), or a needed day is before `rangeStart`, the
   data is unknown: show an "Open Perseveo" prompt rather than an empty
   calendar. Within the range, a missing day means "nothing that day".
+- **Session text: the project name first.** The main text of a session is
+  `projects[projectId].name`. `label` is shown as a detail only when it
+  differs from the name (trimmed, case-insensitive), never twice; when the
+  project is missing from `projects`, `label` is the main text. No snapshot
+  field was added for this (the name was already in `projects`).
+  - **Today rows**: the project name (bold) with the time on the right, and
+    the label as a smaller second line when it differs. Narrow widgets
+    (Android under 180 dp, iOS small) show "Project · label" on one line
+    and the time on the other. The iOS Lock Screen uses "Project · label".
+  - **Week blocks**: the project name inside the coloured block (10 sp/pt,
+    one line, cut with "…") when a readable line fits: at least 14 dp/pt
+    tall (Android: `10sp × 1.25 × fontScale + 2 dp`) and wide enough for 3
+    characters (Android estimates 0.5 em per character; iOS needs 18 pt and
+    lets SwiftUI truncate). Shorter or narrower blocks stay colour-only.
+    The text is white or near-black (`#1C1B1F`), whichever has the higher
+    WCAG contrast ratio with the project colour. Project colours do not
+    change with the theme, so the choice is the same in light and dark.
+    Helpers: Android `WorkSplitText.kt` (unit-tested in
+    `WorkSplitTextTest`), iOS `WorkSplitSessionTitle` and
+    `WorkSplitPalette.textRGB(onRGB:)` in `WorkSplitSnapshot.swift`.
+  - **Month**: unchanged (dots only).
 - **Month cells** show coloured dots or bars from `sessions[].projectId`
   colours (first few) and "+N" from `sessionCount`, plus a deadline marker
   when `deadlineCount > 0`.

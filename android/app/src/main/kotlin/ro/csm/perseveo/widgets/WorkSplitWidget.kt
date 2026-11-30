@@ -323,8 +323,9 @@ private fun SessionRow(snapshot: WorkSplitSnapshot, session: WsSession, compact:
     val context = LocalContext.current
     val color = snapshot.color(session.projectId)
     val time = formatTime(context, session.startMinute) + "–" + formatTime(context, session.endMinute)
+    val title = snapshot.title(session)
     val description = buildString {
-        append(session.label).append(", ").append(time)
+        append(title.inline).append(", ").append(time)
         if (session.attended) append(", ").append(context.getString(R.string.widget_worksplit_attended))
     }
     Column(modifier = GlanceModifier.fillMaxWidth().padding(vertical = 2.dp)) {
@@ -346,17 +347,34 @@ private fun SessionRow(snapshot: WorkSplitSnapshot, session: WsSession, compact:
                     .background(WidgetColors.fixed(color)),
             ) {}
             Spacer(GlanceModifier.width(if (compact) 6.dp else 8.dp))
+            // Wide: "Project ······ 09:00–10:30" over the block's own label
+            // (when it differs). Compact: the time moves to the second line,
+            // so the label joins the name ("Project · label").
             Column(modifier = GlanceModifier.defaultWeight()) {
-                Text(
-                    text = session.label,
-                    style = TextStyle(color = WidgetColors.onSurface, fontSize = 13.sp, fontWeight = FontWeight.Medium),
-                    maxLines = 1,
-                )
-                Text(
-                    text = time,
-                    style = TextStyle(color = WidgetColors.secondaryText, fontSize = 11.sp),
-                    maxLines = 1,
-                )
+                Row(modifier = GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = if (compact) title.inline else title.project,
+                        style = TextStyle(color = WidgetColors.onSurface, fontSize = 13.sp, fontWeight = FontWeight.Bold),
+                        maxLines = 1,
+                        modifier = GlanceModifier.defaultWeight(),
+                    )
+                    if (!compact) {
+                        Spacer(GlanceModifier.width(6.dp))
+                        Text(
+                            text = time,
+                            style = TextStyle(color = WidgetColors.secondaryText, fontSize = 11.sp),
+                            maxLines = 1,
+                        )
+                    }
+                }
+                val second = if (compact) time else title.detail
+                if (second != null) {
+                    Text(
+                        text = second,
+                        style = TextStyle(color = WidgetColors.secondaryText, fontSize = 11.sp),
+                        maxLines = 1,
+                    )
+                }
             }
             if (session.attended) {
                 Spacer(GlanceModifier.width(4.dp))
@@ -425,6 +443,7 @@ private fun DeadlineRow(deadline: WsDeadline, today: LocalDate) {
 private val WEEK_LABEL_HEIGHT = 28.dp
 private val WEEK_FOOTER_HEIGHT = 12.dp
 private val MIN_BLOCK = 3.dp
+private val GUTTER_WIDTH = 26.dp
 
 @Composable
 private fun WeekDisplay(snapshot: WorkSplitSnapshot, today: LocalDate) {
@@ -438,6 +457,12 @@ private fun WeekDisplay(snapshot: WorkSplitSnapshot, today: LocalDate) {
     val timelineHeight = (size.height - 20.dp - HEADER_HEIGHT - HEADER_GAP - WEEK_LABEL_HEIGHT -
         WEEK_FOOTER_HEIGHT - 8.dp).coerceAtLeast(24.dp)
     val showGutter = size.width >= 220.dp
+    // Inner width of a block: widget minus its padding and the gutter, over
+    // 7 columns, minus the column (1+1) and timeline (2+2) padding.
+    val outerPadding = if (size.width < 180.dp) 20.dp else 24.dp
+    val blockWidth = ((size.width - outerPadding - (if (showGutter) GUTTER_WIDTH else 0.dp)).value / 7f - 6f)
+        .coerceAtLeast(0f)
+    val fontScale = context.resources.configuration.fontScale
     val empty = wsDays.all { it.isEmpty }
     Box(modifier = GlanceModifier.fillMaxSize()) {
         Row(modifier = GlanceModifier.fillMaxSize()) {
@@ -451,6 +476,8 @@ private fun WeekDisplay(snapshot: WorkSplitSnapshot, today: LocalDate) {
                     isToday = date == today,
                     window = window,
                     timelineHeight = timelineHeight,
+                    blockWidth = blockWidth,
+                    fontScale = fontScale,
                 )
             }
         }
@@ -472,7 +499,7 @@ private fun WeekDisplay(snapshot: WorkSplitSnapshot, today: LocalDate) {
 
 @Composable
 private fun HourGutter(context: Context, window: IntRange, timelineHeight: Dp) {
-    Column(modifier = GlanceModifier.width(26.dp).fillMaxHeight()) {
+    Column(modifier = GlanceModifier.width(GUTTER_WIDTH).fillMaxHeight()) {
         Spacer(GlanceModifier.height(WEEK_LABEL_HEIGHT))
         Column(modifier = GlanceModifier.fillMaxWidth().height(timelineHeight)) {
             Text(
@@ -499,6 +526,8 @@ private fun WeekColumn(
     isToday: Boolean,
     window: IntRange,
     timelineHeight: Dp,
+    blockWidth: Float,
+    fontScale: Float,
 ) {
     val context = LocalContext.current
     val locale = Locale.getDefault()
@@ -537,6 +566,10 @@ private fun WeekColumn(
                 val top = bottom + block.gapBefore * dpPerMinute
                 val height = (block.duration * dpPerMinute).coerceAtLeast(MIN_BLOCK.value)
                 val session = block.session
+                val color = snapshot.color(session.projectId)
+                val title = snapshot.title(session)
+                // The project name when the block fits a readable line, else colour-only.
+                val text = WorkSplitText.blockText(title.project, color, blockWidth, height, fontScale)
                 Column(modifier = GlanceModifier.fillMaxWidth()) {
                     if (top - bottom > 0.5f) Spacer(GlanceModifier.height((top - bottom).dp))
                     Box(
@@ -544,14 +577,30 @@ private fun WeekColumn(
                             .fillMaxWidth()
                             .height(height.dp)
                             .cornerRadius(3.dp)
-                            .background(WidgetColors.fixed(snapshot.color(session.projectId)))
+                            .background(WidgetColors.fixed(color))
                             .clickable(openAppAction(context, WorkSplitContract.projectUri(session.projectId)))
                             .semantics {
-                                contentDescription = session.label + ", " +
+                                contentDescription = title.inline + ", " +
                                     formatTime(context, session.startMinute) + "–" +
                                     formatTime(context, session.endMinute)
                             },
-                    ) {}
+                    ) {
+                        if (text != null) {
+                            Text(
+                                text = text.text,
+                                style = TextStyle(
+                                    color = WidgetColors.fixed(text.color),
+                                    fontSize = WorkSplitText.BLOCK_FONT_SP.sp,
+                                    fontWeight = FontWeight.Medium,
+                                ),
+                                maxLines = 1,
+                                modifier = GlanceModifier.padding(
+                                    horizontal = WorkSplitText.BLOCK_PADDING_H.dp,
+                                    vertical = WorkSplitText.BLOCK_PADDING_V.dp,
+                                ),
+                            )
+                        }
+                    }
                 }
                 bottom = top + height
             }
