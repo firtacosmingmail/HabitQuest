@@ -784,12 +784,54 @@ The WidgetKit extension is the `HabitQuestWidgets` target in
 `ro.csm.perseveo.widgets`, deployment target iOS 15.0 like the app). It is
 embedded in Runner and shares the App Group `group.ro.csm.perseveo`
 (`HabitQuestWidgets.entitlements` and `Runner/Runner.entitlements`). It only
-reads `hq_widget_snapshot`; it never writes to the group.
+reads `hq_widget_snapshot` and `hq_widget_worksplit_v1`; it never writes to
+the group.
 
 | Widget (`kind`) | Sizes | Shows | Tap |
 |---|---|---|---|
 | Today's habits (`TodayHabitsWidget`) | small, medium, large | today's due habits (emoji, name, check button), done/total; "+N more" when they do not fit | check button: check-off (see below); elsewhere: `perseveo://open` |
 | Daily quote (`DailyQuoteWidget`) | small, medium; Lock Screen rectangular and inline (iOS 16+) | today's quote and attribution | `perseveo://quotes` |
+| Work split (`WorkSplitWidget`) | Today: small, medium, Lock Screen rectangular; Week: medium, large; Month: large | project time blocks and goal deadlines (reads `hq_widget_worksplit_v1`) | a session (medium/large): `perseveo://projects/<id>`; a day, a column or elsewhere: `perseveo://calendar/work-split?date=…` |
+
+**Work split widget (iOS).** Sources: `WorkSplitSnapshot.swift` (model,
+dates, timeline) and `WorkSplitWidget.swift` (configuration and views).
+
+- **Choosing the display.** On **iOS 17+** the widget's **Edit Widget**
+  menu has a *Display* picker (Today, Week, Month; default Today), an
+  AppIntent configuration (`WorkSplitConfigurationIntent`). The choice is
+  per widget, but the size decides what fits: small and Lock Screen always
+  show Today, medium shows Today or Week (Month → Week), large shows Week or
+  Month (Today → Week). On **iOS 15–16** (the deployment target is iOS 15,
+  and AppIntent configurations need iOS 17) the same kind is a static widget:
+  Today in small/medium (and on the Lock Screen from iOS 16), Month in large.
+  The extension's `@main` (`HabitQuestWidgetsMain`) picks one of two widget
+  bundles at run time, because a `WidgetBundle` only supports
+  `if #available` without `else`; both bundles use the kind
+  `WorkSplitWidget`, so the app's reload reaches either.
+- **Today:** time, label, project colour bar and an attended tick; the
+  current block is highlighted and past ones dimmed; a deadline line
+  (flag, first goal, "+N"); "+N more" from `sessionCount`; empty state
+  "No time blocks today".
+- **Week:** 7 Monday-first columns with blocks placed by wall-clock minutes
+  (08:00–18:00, widened to the week's sessions), today highlighted, a flag
+  on days with deadlines, "+N" for capped days; large adds an hour axis.
+- **Month:** the Monday-first grid, up to 3 dots per day in project colours
+  plus "+N", today highlighted, a coral flag on deadline days (outlined
+  when they are all done).
+- **States:** no snapshot or `signedOut`: "Open Perseveo · Sign in to see
+  your work split" (opens `perseveo://open`). A needed day outside
+  `rangeStart…rangeEnd` (the app has not run for over a month): "Open
+  Perseveo" too, never an empty calendar.
+- **Refresh:** entries now, at each start/end of today's listed sessions
+  (Today display) and at the next local midnight; the device's local date
+  picks the day. The app reloads the kind when it rewrites the snapshot.
+- **Look:** the app palette (cream/ink backgrounds, grape, coral deadlines,
+  mint ticks) in light and dark.
+- **Build status:** like the rest of the extension, **not built with Xcode
+  yet** (no Xcode on the development machine). The Swift was type-checked
+  with `swiftc -typecheck` against the macOS SDK (small UIKit shims, the
+  lock-screen family swapped for a macOS one), and the snapshot/date logic
+  was run against the contract's JSON. Check on first Xcode build.
 
 - **Check-off, iOS 17+:** the button runs `HabitToggleIntent`
   (`ios/Runner/HabitToggleIntent.swift`, a member of both Runner and the
@@ -817,7 +859,8 @@ reads `hq_widget_snapshot`; it never writes to the group.
   the Pods and Flutter settings, so its version matches the app's.
 
 To try them: run the app on an iOS 17+ simulator, sign in, go to the Home
-Screen, long-press → Edit → Add Widget → Perseveo, and add both widgets.
+Screen, long-press → Edit → Add Widget → Perseveo, and add the widgets. For
+Work split, long-press the placed widget → Edit Widget → Display.
 
 **Apple Developer portal (for a device or TestFlight build; the simulator
 needs none of this):**

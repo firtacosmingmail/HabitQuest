@@ -457,6 +457,54 @@ DST change never moves, drops or duplicates a session: a 09:00 block is at
 starts inside the skipped hour (e.g. 02:30 in Europe) is still listed at
 02:30 (the in-app session sheet shows the platform's adjusted time).
 
+### iOS (WidgetKit)
+
+Files: `ios/HabitQuestWidgets/WorkSplitSnapshot.swift` (constants, lenient
+`Decodable` model, ISO-week calendar helpers, `WorkSplitContent.status`,
+timeline builder, palette) and `WorkSplitWidget.swift` (intent, providers,
+widgets, views). Kind `WorkSplitWidget`, in the existing `HabitQuestWidgets`
+extension; it reads `hq_widget_worksplit_v1` from
+`UserDefaults(suiteName: "group.ro.csm.perseveo")`.
+
+- **Configuration.** iOS 17+: `AppIntentConfiguration` with
+  `WorkSplitConfigurationIntent` (*Display*: Today / Week / Month, default
+  Today), families small, medium, large and `accessoryRectangular`. The
+  drawn display is `WorkSplitDisplay.effective(for:)`: small and Lock Screen
+  → Today; medium → Today or Week (Month → Week); large → Week or Month
+  (Today → Week). iOS 15–16: `StaticConfiguration`, Today in small/medium
+  (+ `accessoryRectangular` on 16), Month in large. **Why the split:** the
+  deployment target is iOS 15 and AppIntent configurations need iOS 17;
+  raising the extension's target would drop every Perseveo widget on iOS
+  15–16, and a SiriKit `.intentdefinition` needs Xcode's code generation.
+  `WidgetBundleBuilder` has no `else` for `if #available`, so
+  `HabitQuestWidgetsMain` (`@main`) calls `HabitQuestWidgetsBundle.main()`
+  on iOS 17+ and `HabitQuestWidgetsLegacyBundle.main()` below; both
+  register the same kind, so `reloadTimelines(ofKind: "WorkSplitWidget")`
+  reaches whichever is active.
+- **Day selection and stale data.** "Today" is the entry date's local day;
+  the snapshot's `today` is ignored. `status` is `signedOut` without a
+  snapshot or when `state != "ok"`, and `stale` when the local date is after
+  `rangeEnd` or any day the display needs (the day, the week, or the
+  month grid) is outside `rangeStart…rangeEnd` (days after `rangeEnd` are
+  unknown too, e.g. the January grid on 2 January with a range ending
+  3 January). Both show an "Open Perseveo" prompt that opens
+  `perseveo://open`; signed out it says "Sign in to see your work split".
+- **Counts.** "+N" is always `sessionCount − shown` (Today: shown rows;
+  Week: `sessions.length`; Month: the 3 dots), deadlines
+  `deadlineCount − shown`.
+- **Taps.** `widgetURL` = `perseveo://calendar/work-split?date=<local
+  date>` (header and anywhere else; the only target in small and on the
+  Lock Screen). Medium/large: `Link`s per session row
+  (`perseveo://projects/<id>`), per week column and per month cell
+  (`…work-split?date=<that day>`).
+- **Timeline.** Entries now, at every future start and end of today's
+  listed sessions (Today display: the current block is highlighted, past
+  ones dimmed), and at the next local midnight; policy `.atEnd`. Layout uses
+  `hh*60+mm`; session instants are only used to schedule entries (a time in
+  a DST gap is skipped).
+- **Gallery.** Without an `ok` snapshot the gallery preview shows sample
+  data (`WorkSplitContent.sample`).
+
 ### When the app rewrites it
 
 `WidgetBridge` (`widget_bridge.dart`) builds it with `buildWorkSplitSnapshot`
