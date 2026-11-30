@@ -158,3 +158,14 @@ Deno.test("credentials, registration and refresh validation", () => {
   assertEquals(validateRefresh({ refreshToken: "abc" }), "abc");
   assertInvalid(() => validateRefresh({}));
 });
+
+Deno.test("validateHabit: goalId is optional, nullable, and a UUID", () => {
+  assertEquals(validateHabit(habitBody()).goalId, undefined);
+  assertEquals(validateHabit(habitBody({ goalId: null })).goalId, null);
+  assertEquals(
+    validateHabit(habitBody({ goalId: "6F1C1D52-2D1B-4B7B-9C6E-6A0E0E7C2B11" })).goalId,
+    "6f1c1d52-2d1b-4b7b-9c6e-6a0e0e7c2b11",
+  );
+  assertInvalid(() => validateHabit(habitBody({ goalId: "not-a-uuid" })));
+  assertInvalid(() => validateHabit(habitBody({ goalId: 42 })));
+});

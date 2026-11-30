@@ -4,7 +4,12 @@ import 'package:go_router/go_router.dart';
 
 import '../../../core/router/app_routes.dart';
 import '../../../core/utils/dates.dart';
+import '../../../core/theme/app_colors.dart';
 import '../../../domain/providers.dart';
+import '../../goal_habits/goal_habits_providers.dart';
+import '../../habits/habit_draft.dart';
+import '../../habits/habit_form_screen.dart';
+import '../../habits/widgets/schedule_summary.dart';
 import '../projects_providers.dart';
 import 'goal_editor_screen.dart'
     show PlanTaskInput, consistentActionMaxLength, showPlanTaskDialog;
@@ -16,7 +21,10 @@ import 'widgets/project_widgets.dart';
 ///    the data model / sync contract (docs/PROJECTS.md), so there is none.
 /// 2. **Deadline**: required, nothing picked at first.
 /// 3. **Plan**: tasks (title + optional delivery date). Optional.
-/// 4. **Consistent actions**: text items, reorderable. Optional.
+/// 4. **Consistent actions**: text items, reorderable. Optional. With
+///    `FeatureFlags.goalHabits` on: **Habits for this goal**, entered with
+///    the habit form ([HabitFormScreen.draft]) and created with the goal
+///    (linked to it) at the end.
 ///
 /// Nothing is saved until **Create goal** on the last step; then the goal
 /// and its children are written in one go
@@ -55,6 +63,9 @@ class _DraftAction {
 
 const _stepNames = ['Goal', 'Deadline', 'Plan', 'Consistent actions'];
 
+/// The last step's name with `FeatureFlags.goalHabits` on.
+const _habitsStepName = 'Habits';
+
 class _NewGoalWizardScreenState extends ConsumerState<NewGoalWizardScreen> {
   int _step = 0;
   bool _forward = true;
@@ -63,6 +74,7 @@ class _NewGoalWizardScreenState extends ConsumerState<NewGoalWizardScreen> {
   DateTime? _deadline;
   final _tasks = <_DraftTask>[];
   final _actions = <_DraftAction>[];
+  final _habits = <HabitDraft>[];
   final _newAction = TextEditingController();
   final _newActionFocus = FocusNode();
   int _nextId = 0;
@@ -92,7 +104,10 @@ class _NewGoalWizardScreenState extends ConsumerState<NewGoalWizardScreen> {
       _title.text.trim().isNotEmpty ||
       _deadline != null ||
       _tasks.isNotEmpty ||
-      _actionTexts.isNotEmpty;
+      _actionTexts.isNotEmpty ||
+      _habits.isNotEmpty;
+
+  bool get _goalHabits => ref.read(goalHabitsEnabledProvider);
 
   bool get _stepValid => switch (_step) {
     0 => _title.text.trim().isNotEmpty,
@@ -159,8 +174,21 @@ class _NewGoalWizardScreenState extends ConsumerState<NewGoalWizardScreen> {
               for (final t in _tasks)
                 (title: t.title, deliveryDate: t.deliveryDate),
             ],
-            consistentActions: _actionTexts,
+            consistentActions: _goalHabits ? const [] : _actionTexts,
           );
+      // Habits for this goal: created after the goal, linked to it.
+      final habits = ref.read(habitServiceProvider);
+      for (final h in _habits) {
+        await habits.createHabit(
+          name: h.name,
+          emoji: h.emoji,
+          colorValue: h.colorValue,
+          schedule: h.schedule,
+          reminderTime: h.reminderTime,
+          startDate: h.startDate,
+          goalId: goal.id,
+        );
+      }
       if (!mounted) return;
       setState(() => _leaving = true);
       context.pushReplacement(AppRoutes.goalEditor(widget.projectId, goal.id));
@@ -231,6 +259,27 @@ class _NewGoalWizardScreenState extends ConsumerState<NewGoalWizardScreen> {
     setState(() => _actions.insert(to, _actions.removeAt(from)));
   }
 
+  /// Opens the habit form in draft mode; adds or replaces [index].
+  Future<void> _editHabit([int? index]) async {
+    FocusScope.of(context).unfocus();
+    final draft = await Navigator.of(context).push<HabitDraft>(
+      MaterialPageRoute(
+        builder: (_) => HabitFormScreen.draft(
+          initialDraft: index == null ? null : _habits[index],
+          draftGoalTitle: _title.text,
+        ),
+      ),
+    );
+    if (draft == null || !mounted) return;
+    setState(() {
+      if (index == null) {
+        _habits.add(draft);
+      } else {
+        _habits[index] = draft;
+      }
+    });
+  }
+
   // Build --------------------------------------------------------------------
 
   @override
@@ -271,7 +320,11 @@ class _NewGoalWizardScreenState extends ConsumerState<NewGoalWizardScreen> {
               constraints: const BoxConstraints(maxWidth: 600),
               child: Column(
                 children: [
-                  _StepIndicator(step: _step, color: color),
+                  _StepIndicator(
+                    step: _step,
+                    color: color,
+                    goalHabits: ref.watch(goalHabitsEnabledProvider),
+                  ),
                   Expanded(
                     child: AnimatedSwitcher(
                       duration: const Duration(milliseconds: 280),
@@ -332,7 +385,7 @@ class _NewGoalWizardScreenState extends ConsumerState<NewGoalWizardScreen> {
     0 => _goalStep(projectName, color),
     1 => _deadlineStep(color),
     2 => _planStep(color),
-    _ => _actionsStep(color),
+    _ => _goalHabits ? _habitsStep(color) : _actionsStep(color),
   };
 
   Widget _goalStep(String? projectName, Color color) => _StepBody(
@@ -476,7 +529,48 @@ class _NewGoalWizardScreenState extends ConsumerState<NewGoalWizardScreen> {
     ],
   );
 
-  Widget _actionsStep(Color color) {
+  /// Step 4 with `FeatureFlags.goalHabits` on: habits for this goal.
+  Widget _habitsStep(Color color) => _StepBody(
+    emoji: '🔁',
+    title: 'Habits for this goal',
+    subtitle:
+        'Optional. What will you keep doing to get there? e.g. “Post one '
+        'short a day”. Each habit keeps its own days, reminder and streak.',
+    children: [
+      for (var i = 0; i < _habits.length; i++)
+        ListTile(
+          key: ValueKey('wizard-habit-$i'),
+          leading: CircleAvatar(
+            backgroundColor: HabitPalette.fromValue(
+              _habits[i].colorValue,
+            ).withValues(alpha: 0.18),
+            child: Text(_habits[i].emoji),
+          ),
+          title: Text(_habits[i].name),
+          subtitle: Text(scheduleSummary(_habits[i].schedule)),
+          onTap: () => _editHabit(i),
+          trailing: IconButton(
+            key: ValueKey('wizard-habit-delete-$i'),
+            tooltip: 'Remove',
+            icon: const Icon(Icons.close_rounded),
+            onPressed: () => setState(() => _habits.removeAt(i)),
+          ),
+        ),
+      Padding(
+        padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
+        child: OutlinedButton.icon(
+          key: const ValueKey('wizard-add-habit'),
+          onPressed: _saving ? null : () => _editHabit(),
+          icon: const Icon(Icons.add_rounded),
+          label: const Text('Add a habit'),
+        ),
+      ),
+      _summaryCard(color),
+    ],
+  );
+
+  /// The recap card at the bottom of the last step.
+  Widget _summaryCard(Color color) {
     final theme = Theme.of(context);
     final summary = [
       '“${_title.text.trim()}”',
@@ -486,7 +580,41 @@ class _NewGoalWizardScreenState extends ConsumerState<NewGoalWizardScreen> {
         1 => '1 task',
         final n => '$n tasks',
       },
+      if (_goalHabits)
+        switch (_habits.length) {
+          0 => 'no habits',
+          1 => '1 habit',
+          final n => '$n habits',
+        },
     ].join(' · ');
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 20, 16, 0),
+      child: Card(
+        margin: EdgeInsets.zero,
+        color: color.withValues(alpha: 0.10),
+        elevation: 0,
+        child: Padding(
+          padding: const EdgeInsets.all(14),
+          child: Row(
+            children: [
+              Icon(Icons.auto_awesome_rounded, color: color),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  summary,
+                  key: const ValueKey('wizard-summary'),
+                  style: theme.textTheme.bodyMedium,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _actionsStep(Color color) {
+    final theme = Theme.of(context);
     return _StepBody(
       emoji: '🔁',
       title: 'Consistent actions',
@@ -615,30 +743,7 @@ class _NewGoalWizardScreenState extends ConsumerState<NewGoalWizardScreen> {
             ],
           ),
         ),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(16, 20, 16, 0),
-          child: Card(
-            margin: EdgeInsets.zero,
-            color: color.withValues(alpha: 0.10),
-            elevation: 0,
-            child: Padding(
-              padding: const EdgeInsets.all(14),
-              child: Row(
-                children: [
-                  Icon(Icons.auto_awesome_rounded, color: color),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: Text(
-                      summary,
-                      key: const ValueKey('wizard-summary'),
-                      style: theme.textTheme.bodyMedium,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ),
+        _summaryCard(color),
       ],
     );
   }
@@ -648,8 +753,13 @@ class _NewGoalWizardScreenState extends ConsumerState<NewGoalWizardScreen> {
 class _StepIndicator extends StatelessWidget {
   final int step;
   final Color color;
+  final bool goalHabits;
 
-  const _StepIndicator({required this.step, required this.color});
+  const _StepIndicator({
+    required this.step,
+    required this.color,
+    this.goalHabits = false,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -670,7 +780,9 @@ class _StepIndicator extends StatelessWidget {
               const SizedBox(width: 8),
               Expanded(
                 child: Text(
-                  _stepNames[step],
+                  goalHabits && step == n - 1
+                      ? _habitsStepName
+                      : _stepNames[step],
                   overflow: TextOverflow.ellipsis,
                   style: theme.textTheme.titleMedium,
                 ),

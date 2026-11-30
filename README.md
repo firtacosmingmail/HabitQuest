@@ -322,7 +322,7 @@ on for a local run with `--dart-define` (`true`, `1`, `yes` or `on`):
 | `FF_FOCUS_TIMER` | `focusTimer` | Focus timer, its reminders and widget |
 | `FF_MISSED_BLOCK` | `missedBlock` | The missed-block path |
 | `FF_ONBOARDING` | `onboarding` | Onboarding |
-| `FF_GOAL_HABITS` | `goalHabits` | Habits linked to goals |
+| `FF_GOAL_HABITS` | `goalHabits` | Habits linked to goals (docs/PROJECTS.md "Habits for a goal"; turning it on runs the one-off consistent actions → habits migration) |
 | `FF_PAYWALL` | `paywall` | Paywall and paid plans |
 | `FF_AI` | `ai` | AI breakdown and review |
 | `FF_ALL` | all of the above | Every flag on (an explicit `FF_X=false` still wins) |

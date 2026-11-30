@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The Focus widget's countdown (FocusWidget.kt): a Chronometer counting
+     down to the session's plannedEnd. Embedded in the Glance widget with
+     AndroidRemoteViews; base, colour and size are set from code. -->
+<Chronometer xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/focus_chronometer"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:countDown="true"
+    android:fontFeatureSettings="tnum"
+    android:maxLines="1"
+    android:textColor="@color/widget_on_surface"
+    android:textSize="28sp"
+    android:textStyle="bold" />

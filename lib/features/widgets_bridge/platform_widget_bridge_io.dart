@@ -28,9 +28,7 @@ Future<void> initPlatformWidgets() async {
   if (!_supported) return;
   try {
     await HomeWidget.setAppGroupId(WidgetConstants.appGroupId);
-    await HomeWidget.registerInteractivityCallback(
-      widgetInteractivityCallback,
-    );
+    await HomeWidget.registerInteractivityCallback(widgetInteractivityCallback);
   } on Object catch (e) {
     developer.log('Widget setup failed: $e', name: 'WidgetBridge');
   }
@@ -104,7 +102,6 @@ Future<void> widgetInteractivityCallback(Uri? uri) async {
   }
 }
 
-
 /// The daily refresh in the headless isolate. When the app is alive (same
 /// process) it does the refresh itself: its isolate owns the session and
 /// the hive boxes. The outcome is reported to the native worker under
@@ -121,12 +118,10 @@ Future<void> _runBackgroundRefresh(Uri uri) async {
         // A failing keystore read must not wipe the session.
         sessions: SecureSessionStore(null, false),
         now: DateTime.now(),
-      ))
-          .name;
+      )).name;
     }
   } on Object catch (e) {
-    developer.log('Background widget refresh failed: $e',
-        name: 'WidgetBridge');
+    developer.log('Background widget refresh failed: $e', name: 'WidgetBridge');
   }
   developer.log('Background widget refresh: $outcome', name: 'WidgetBridge');
   final id = uri.queryParameters[WidgetConstants.refreshIdParam];

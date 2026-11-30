@@ -11,7 +11,7 @@ import 'widget_constants.dart';
 /// Host of the focus timer links: `perseveo://focus` opens `/focus`;
 /// `perseveo://focus/start?block=<timeBlockId>&date=<yyyy-MM-dd>` starts a
 /// session on that block session (docs/FOCUS.md).
-const kFocusLinkHost = 'focus';
+const kFocusLinkHost = WidgetConstants.focusHost;
 
 bool _isAppScheme(Uri uri) =>
     uri.scheme.isEmpty || uri.scheme == WidgetConstants.urlScheme;
@@ -69,6 +69,9 @@ String? widgetDeepLinkLocation(Uri uri) {
       if (segments.isEmpty) return AppRoutes.projects;
       return AppRoutes.projectDetails(Uri.encodeComponent(segments.first));
     case kFocusLinkHost:
+      // `perseveo://focus` (the Focus widget, or any other path) opens the
+      // timer screen; `perseveo://focus/start?block=&date=` starts a session
+      // on that block session.
       final block = uri.queryParameters[AppRoutes.focusBlockParam];
       if (uri.path != '/start' || block == null || block.isEmpty) {
         return AppRoutes.focus;

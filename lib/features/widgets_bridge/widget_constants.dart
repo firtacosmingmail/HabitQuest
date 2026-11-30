@@ -26,7 +26,9 @@ abstract final class WidgetConstants {
   static const toggleQueueKey = 'hq_widget_toggle_queue';
 
   /// Version of the snapshot JSON. Bumped on breaking schema changes.
-  static const snapshotSchemaVersion = 1;
+  /// 2: the `focus` object (Focus widget) was added. Readers accept any
+  /// version and ignore unknown fields.
+  static const snapshotSchemaVersion = 2;
 
   /// Key of the Work split widget snapshot: ONE JSON string (schema in
   /// `docs/WIDGETS.md`, "Work split widget"). Separate from [snapshotKey]
@@ -62,6 +64,11 @@ abstract final class WidgetConstants {
     androidDailyQuoteProvider,
   ];
 
+  /// The Focus widget (reads the `focus` object of [snapshotKey]). Refreshed
+  /// only when that object changes.
+  static const androidFocusProvider =
+      'ro.csm.perseveo.widgets.FocusWidgetReceiver';
+
   /// The Work split widget (Today / Week / Month). Refreshed separately
   /// from [androidProviders] when the work split snapshot changes.
   static const androidWorkSplitProvider =
@@ -77,6 +84,9 @@ abstract final class WidgetConstants {
 
   /// WidgetKit `kind` of the Work split widget.
   static const iosWorkSplitKind = 'WorkSplitWidget';
+
+  /// WidgetKit `kind` of the Focus widget.
+  static const iosFocusKind = 'FocusWidget';
 
   // URIs -----------------------------------------------------------------------
 
@@ -121,6 +131,13 @@ abstract final class WidgetConstants {
   /// Host of the project deep link: `perseveo://projects/<projectId>` opens
   /// the project details (unknown id: the "not found" view of that screen).
   static const projectsHost = 'projects';
+
+  /// Host of the focus link: `perseveo://focus` opens the focus timer
+  /// (`/focus`). Tapping the Focus widget sends it.
+  static const focusHost = 'focus';
+
+  /// Opens the focus timer screen.
+  static const focusUri = 'perseveo://focus';
 
   /// The calendar Work split link for [day] (`yyyy-MM-dd`).
   static String workSplitUri(String day) =>

@@ -140,7 +140,8 @@ Header `Authorization: Bearer <accessToken>`, no body.
   "createdAt": "2026-10-01T08:00:00.000Z",
   "archived": false,
   "updatedAt": "2026-10-07T09:15:00.000Z",
-  "deletedAt": null
+  "deletedAt": null,
+  "goalId": null
 }
 ```
 
@@ -154,6 +155,14 @@ Header `Authorization: Bearer <accessToken>`, no body.
 - `archived`: boolean.
 - `updatedAt`: timestamp, required on writes; drives last-write-wins.
 - `deletedAt`: `null` or timestamp (tombstone).
+- `goalId` (since `20261130120000_habit_goal_link.sql`): the `Goal` id (UUID,
+  lower-cased) the habit serves, or `null` for a habit not linked to a goal.
+  OPTIONAL on writes: when the key is **absent** (app versions from before
+  habits could be linked to goals), the stored value is **kept**, so an edit
+  from an old app never unlinks a habit; `null` clears the link. Not a UUID
+  → `400 invalid_input`. There is no foreign key: a habit may arrive before
+  its goal, and a deleted goal does not delete its habits (the app archives
+  them). Always returned (`null` when unlinked); old apps ignore it.
 
 ### CheckIn
 
@@ -463,6 +472,11 @@ Routes, for each function `<f>` (see [Function `habits`](#function-habits)):
 ```
 
 - A text item of a goal (what to do consistently); no schedule.
+- **Being retired.** Since Phase 4 ("habits linked to goals") the app turns
+  each consistent action into a daily `Habit` with the same id and
+  `goalId` (a one-off local migration) and stops writing consistent actions.
+  The table and this function stay, unchanged, for older app versions; they
+  will be dropped in a later migration once no supported version uses them.
 - `goalId`: UUID, required. `text`: not blank, max 500 characters (stored as
   sent). `sortOrder`: 32-bit integer, default `0`.
 

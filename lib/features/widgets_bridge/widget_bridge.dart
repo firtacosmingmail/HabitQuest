@@ -8,10 +8,12 @@ import 'dart:developer' as developer;
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/config/feature_flags.dart';
 import '../../core/utils/dates.dart';
 import '../../data/models/completion_log.dart';
 import '../../domain/providers.dart';
 import '../auth/auth_providers.dart';
+import '../focus/focus_providers.dart';
 import '../projects/models/projects_data.dart';
 import '../projects/projects_providers.dart';
 import '../quotes/quotes_providers.dart';
@@ -49,6 +51,13 @@ final widgetBridgeProvider = Provider<WidgetBridge?>((ref) {
     service.completionEvents.listen((_) => bridge.scheduleWrite()),
     service.habitChanges.listen((_) => bridge.scheduleWrite()),
     service.remoteHabitChanges.listen((_) => bridge.scheduleWrite()),
+    // Focus widget: every FocusService event (start, pause, resume, finish,
+    // abandon, synced). Without the flag the service is never created.
+    if (ref.watch(featureFlagsProvider).focusTimer)
+      ref
+          .watch(focusServiceProvider)
+          .events
+          .listen((_) => bridge.scheduleWrite()),
   ];
   ref.onDispose(() {
     for (final s in subs) {
@@ -193,10 +202,18 @@ class WidgetBridge {
     if (_disposed) return;
     final snapshot = buildCurrentSnapshot();
     if (snapshot == null) return;
-    if (!force && _last != null && _last!.sameContentAs(snapshot)) return;
+    final last = _last;
+    if (!force && last != null && last.sameContentAs(snapshot)) return;
     _last = snapshot;
     await store.write(WidgetConstants.snapshotKey, snapshot.encode());
-    await store.refreshWidgets();
+    // Refresh only the widgets whose part changed: a focus event redraws
+    // the Focus widget, a check-off the habit and quote widgets.
+    if (force || last == null || !last.sameContentExceptFocusAs(snapshot)) {
+      await store.refreshWidgets();
+    }
+    if (force || last == null || !last.sameFocusAs(snapshot)) {
+      await store.refreshFocusWidget();
+    }
   }
 
   Future<void> _writeWorkSplit(bool force) async {
@@ -246,6 +263,26 @@ class WidgetBridge {
       quote: daily?.quote,
       quoteDay: daily?.date,
       allHabits: _ref.read(habitsProvider).value,
+      focus: signedIn ? _buildFocus() : null,
+      now: _now(),
+    );
+  }
+
+  /// The Focus widget's data. With the flag off: the disabled object (the
+  /// widget shows its empty state). While the projects data load: the last
+  /// written one.
+  WidgetFocus? _buildFocus() {
+    if (!_ref.read(featureFlagsProvider).focusTimer) {
+      return WidgetFocus.disabled;
+    }
+    final data = _ref.read(projectsDataProvider);
+    if (!data.hasValue) return _last?.focus;
+    final focus = _ref.read(focusServiceProvider);
+    return buildWidgetFocus(
+      enabled: true,
+      data: data.value,
+      active: focus.active,
+      hasFocusSession: focus.hasFocusSession,
       now: _now(),
     );
   }
