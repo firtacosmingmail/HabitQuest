@@ -1,4 +1,5 @@
 import '../../focus/models/focus_session.dart';
+import '../../onboarding/models/goal_profile.dart';
 import '../data/project_repository.dart';
 import '../models/consistent_action.dart';
 import '../models/goal.dart';
@@ -44,6 +45,7 @@ class ProjectChangeEvent {
         ConsistentAction r => r.id,
         SessionMark r => r.key,
         FocusSession r => r.id,
+        GoalProfile r => r.id,
         _ => throw StateError('Unexpected record $record'),
       };
 
@@ -54,6 +56,8 @@ class ProjectChangeEvent {
       record is TimeBlock ? record as TimeBlock : null;
   FocusSession? get focusSession =>
       record is FocusSession ? record as FocusSession : null;
+  GoalProfile? get goalProfile =>
+      record is GoalProfile ? record as GoalProfile : null;
   ConsistentAction? get consistentAction =>
       record is ConsistentAction ? record as ConsistentAction : null;
 

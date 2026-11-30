@@ -4,6 +4,7 @@ import 'package:uuid/uuid.dart';
 
 import '../../../core/utils/dates.dart';
 import '../../../core/utils/stamps.dart';
+import '../../onboarding/models/goal_profile.dart';
 import '../data/project_repository.dart';
 import '../models/clock_time.dart';
 import '../models/consistent_action.dart';
@@ -115,6 +116,7 @@ class ProjectService {
         for (final g in goals) ...d.consistentActionsOf(g.id),
       ],
       timeBlocks: d.timeBlocksOf(id),
+      goalProfiles: [for (final g in goals) ..._liveProfilesOf(g.id)],
     );
   }
 
@@ -233,6 +235,7 @@ class ProjectService {
       goals: [g],
       planTasks: d.planTasksOf(id),
       consistentActions: d.consistentActionsOf(id),
+      goalProfiles: _liveProfilesOf(id),
     );
   }
 
@@ -505,6 +508,121 @@ class ProjectService {
     return next;
   }
 
+  // Goal profiles (onboarding answers) ---------------------------------------
+
+  /// The goal's live profile (the newest if sync ever brought two), or
+  /// `null`.
+  GoalProfile? goalProfileOf(String goalId) {
+    final live = _liveProfilesOf(goalId)
+      ..sort((a, b) => b.updatedAt.compareTo(a.updatedAt));
+    return live.isEmpty ? null : live.first;
+  }
+
+  // The onboarding wizard ----------------------------------------------------
+
+  /// Creates a whole plan in ONE repository write (the onboarding wizard,
+  /// docs/PROJECTS.md "Onboarding"): a project, its goal, the plan tasks
+  /// (positions `0…n-1`), weekly time blocks and the goal's profile.
+  ///
+  /// Everything is validated first: blank names / titles throw
+  /// [ArgumentError]; a block that clashes with an existing block (any
+  /// project) or with another block of this plan throws
+  /// [TimeBlockOverlapException]. Then nothing is saved. After the write
+  /// one `created` event fires per record (project, goal, tasks, blocks,
+  /// profile), so sync, notifications and the game engine behave as for
+  /// records made by hand.
+  Future<({Project project, Goal goal, List<TimeBlock> timeBlocks})>
+  createPlanFromWizard({
+    required String projectName,
+    required String goalTitle,
+    required DateTime deadline,
+    List<String> planTasks = const [],
+    List<({ClockTime start, ClockTime end, Set<int> weekdays})> timeBlocks =
+        const [],
+    String? goalType,
+    List<String> obstacles = const [],
+    String? obstacleNote,
+    List<String> helps = const [],
+  }) async {
+    final now = _now();
+    final stamp = now.toUtc();
+    final p = Project(
+      id: _newId(),
+      name: _required(projectName, 'projectName'),
+      createdAt: now,
+      updatedAt: stamp,
+    );
+    final g = Goal(
+      id: _newId(),
+      projectId: p.id,
+      title: _required(goalTitle, 'goalTitle'),
+      deadline: dateOnly(deadline),
+      createdAt: now,
+      updatedAt: stamp,
+    );
+    final tasks = [
+      for (var i = 0; i < planTasks.length; i++)
+        PlanTask(
+          id: _newId(),
+          goalId: g.id,
+          title: _required(planTasks[i], 'title'),
+          position: i,
+          createdAt: now,
+          updatedAt: stamp,
+        ),
+    ];
+    final blocks = <TimeBlock>[];
+    for (final spec in timeBlocks) {
+      final b = TimeBlock(
+        id: _newId(),
+        projectId: p.id,
+        startTime: spec.start,
+        endTime: spec.end,
+        recurrence: WeeklyRecurrence(spec.weekdays),
+        startDate: dateOnly(now),
+        createdAt: now,
+        updatedAt: stamp,
+      );
+      final clashes = findTimeBlockClashes(b, data);
+      for (final other in blocks) {
+        final first = firstOverlapDate(b, other);
+        if (first != null) {
+          clashes.add(
+              TimeBlockClash(block: other, project: p, firstDate: first));
+        }
+      }
+      if (clashes.isNotEmpty) throw TimeBlockOverlapException(b, clashes);
+      blocks.add(b);
+    }
+    final profile = GoalProfile(
+      id: _newId(),
+      goalId: g.id,
+      goalType: goalType,
+      obstacles: obstacles,
+      obstacleNote: obstacleNote,
+      helps: helps,
+      createdAt: now,
+      updatedAt: stamp,
+    );
+    await _repository.save(ProjectRecords(
+      projects: [p],
+      goals: [g],
+      planTasks: tasks,
+      timeBlocks: blocks,
+      goalProfiles: [profile],
+    ));
+    _emit(ProjectChangeType.created, ProjectEntityKind.project, p);
+    _emit(ProjectChangeType.created, ProjectEntityKind.goal, g);
+    for (final t in tasks) {
+      _emit(ProjectChangeType.created, ProjectEntityKind.planTask, t);
+    }
+    for (final b in blocks) {
+      _emit(ProjectChangeType.created, ProjectEntityKind.timeBlock, b);
+    }
+    _emit(ProjectChangeType.created, ProjectEntityKind.goalProfile, profile);
+    return (project: p, goal: g, timeBlocks: blocks);
+  }
+
   // Sync / maintenance -------------------------------------------------------
 
   /// Applies records pulled from the server (already resolved by
@@ -522,6 +640,10 @@ class ProjectService {
     final focusBefore = {
       for (final f in records.focusSessions)
         f.id: _repository.getFocusSessionRecord(f.id),
+    };
+    final profilesBefore = {
+      for (final x in records.goalProfiles)
+        x.id: _repository.getGoalProfileRecord(x.id),
     };
     await _repository.applyRemote(records);
     void announce(ProjectEntityKind kind, String id, Object record,
@@ -588,6 +710,19 @@ class ProjectService {
           record: f,
           previous: previous));
     }
+    for (final x in records.goalProfiles) {
+      final previous = profilesBefore[x.id];
+      if (x.isDeleted && previous == null) continue;
+      _remoteChanges.add(ProjectChangeEvent(
+          type: x.isDeleted
+              ? ProjectChangeType.deleted
+              : (previous == null
+                  ? ProjectChangeType.created
+                  : ProjectChangeType.updated),
+          kind: ProjectEntityKind.goalProfile,
+          record: x,
+          previous: previous));
+    }
   }
 
   /// Wipes every local projects record (account switch / deletion).
@@ -596,6 +731,10 @@ class ProjectService {
   Future<void> clearLocalData() async {
     final d = data;
     final focus = _repository.getAllFocusSessionRecords();
+    final profiles = [
+      for (final x in _repository.getAllGoalProfileRecords())
+        if (!x.isDeleted) x,
+    ];
     await _repository.clearAll();
     void gone(ProjectEntityKind kind, Iterable<Object> records) {
       for (final r in records) {
@@ -605,6 +744,7 @@ class ProjectService {
     }
 
     gone(ProjectEntityKind.focusSession, focus);
+    gone(ProjectEntityKind.goalProfile, profiles);
     gone(ProjectEntityKind.timeBlock, d.timeBlocks);
     gone(ProjectEntityKind.consistentAction, d.consistentActions);
     gone(ProjectEntityKind.planTask, d.planTasks);
@@ -644,6 +784,7 @@ class ProjectService {
     List<PlanTask> planTasks = const [],
     List<ConsistentAction> consistentActions = const [],
     List<TimeBlock> timeBlocks = const [],
+    List<GoalProfile> goalProfiles = const [],
   }) async {
     final now = _now();
     DateTime stamp(DateTime previous) => nextStamp(now, previous);
@@ -672,12 +813,18 @@ class ProjectService {
         x.copyWith(
             updatedAt: stamp(x.updatedAt), deletedAt: () => stamp(x.updatedAt)),
     ];
+    final dgp = [
+      for (final x in goalProfiles)
+        x.copyWith(
+            updatedAt: stamp(x.updatedAt), deletedAt: () => stamp(x.updatedAt)),
+    ];
     await _repository.save(ProjectRecords(
       projects: dp,
       goals: dg,
       planTasks: dk,
       consistentActions: dc,
       timeBlocks: db,
+      goalProfiles: dgp,
     ));
     void emitAll(ProjectEntityKind kind, List<Object> after, List<Object> before) {
       for (var i = 0; i < after.length; i++) {
@@ -685,6 +832,7 @@ class ProjectService {
       }
     }
 
+    emitAll(ProjectEntityKind.goalProfile, dgp, goalProfiles);
     emitAll(ProjectEntityKind.timeBlock, db, timeBlocks);
     emitAll(ProjectEntityKind.consistentAction, dc, consistentActions);
     emitAll(ProjectEntityKind.planTask, dk, planTasks);
@@ -703,6 +851,11 @@ class ProjectService {
     if (t.isEmpty) throw ArgumentError.value(value, name, 'must not be empty');
     return t;
   }
+
+  List<GoalProfile> _liveProfilesOf(String goalId) => [
+        for (final x in _repository.getAllGoalProfileRecords())
+          if (x.goalId == goalId && !x.isDeleted) x,
+      ];
 
   Project _project(String id) =>
       data.project(id) ?? (throw StateError('Unknown project: $id'));

@@ -8,6 +8,7 @@ import '../../data/models/habit_schedule.dart';
 import '../../data/remote/remote_models.dart';
 import '../../data/sync/change_recorder.dart';
 import '../focus/models/focus_session.dart';
+import '../onboarding/models/goal_profile.dart';
 import '../projects/data/project_repository.dart';
 import '../projects/models/consistent_action.dart';
 import '../projects/models/goal.dart';
@@ -109,6 +110,7 @@ SyncEntityType syncTypeOf(ProjectResource r) => switch (r) {
   ProjectResource.consistentActions => SyncEntityType.consistentAction,
   ProjectResource.sessionMarks => SyncEntityType.sessionMark,
   ProjectResource.focusSessions => SyncEntityType.focusSession,
+  ProjectResource.goalProfiles => SyncEntityType.goalProfile,
 };
 
 /// `(timeBlockId, date)` of a session mark key `timeBlockId|yyyy-MM-dd`,
@@ -142,6 +144,7 @@ RemoteProjectRecord? localProjectRecord(
       null => null,
     },
     ProjectResource.focusSessions => repo.getFocusSessionRecord(id)?.toJson(),
+    ProjectResource.goalProfiles => repo.getGoalProfileRecord(id)?.toJson(),
   };
   return json == null ? null : RemoteProjectRecord.fromJson(resource, json);
 }
@@ -163,6 +166,9 @@ Iterable<String> localProjectIds(
   ProjectResource.focusSessions => repo.getAllFocusSessionRecords().map(
     (x) => x.id,
   ),
+  ProjectResource.goalProfiles => repo.getAllGoalProfileRecords().map(
+    (x) => x.id,
+  ),
 };
 
 /// Pulled records grouped into one [ProjectRecords] batch. Throws
@@ -175,6 +181,7 @@ ProjectRecords projectRecordsFromRemote(Iterable<RemoteProjectRecord> records) {
   final actions = <ConsistentAction>[];
   final marks = <SessionMark>[];
   final focus = <FocusSession>[];
+  final profiles = <GoalProfile>[];
   for (final r in records) {
     switch (r.resource) {
       case ProjectResource.projects:
@@ -191,6 +198,8 @@ ProjectRecords projectRecordsFromRemote(Iterable<RemoteProjectRecord> records) {
         marks.add(SessionMark.fromJson(r.json));
       case ProjectResource.focusSessions:
         focus.add(FocusSession.fromJson(r.json));
+      case ProjectResource.goalProfiles:
+        profiles.add(GoalProfile.fromJson(r.json));
     }
   }
   return ProjectRecords(
@@ -201,5 +210,6 @@ ProjectRecords projectRecordsFromRemote(Iterable<RemoteProjectRecord> records) {
     consistentActions: actions,
     sessionMarks: marks,
     focusSessions: focus,
+    goalProfiles: profiles,
   );
 }

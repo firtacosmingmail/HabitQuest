@@ -5,6 +5,7 @@ import 'package:hive_ce/hive.dart';
 
 import '../../../data/sync/change_recorder.dart';
 import '../../focus/models/focus_session.dart';
+import '../../onboarding/models/goal_profile.dart';
 import '../models/consistent_action.dart';
 import '../models/goal.dart';
 import '../models/plan_task.dart';
@@ -13,7 +14,7 @@ import '../models/session_mark.dart';
 import '../models/time_block.dart';
 import 'project_repository.dart';
 
-/// [ProjectRepository] backed by seven hive_ce boxes of JSON strings (no
+/// [ProjectRepository] backed by hive_ce boxes of JSON strings (no
 /// adapters / code generation), one per [ProjectEntityKind]:
 ///
 /// | box | key | value |
@@ -25,6 +26,7 @@ import 'project_repository.dart';
 /// | `project_consistent_actions` | `id` | `ConsistentAction.toJson()` |
 /// | `project_session_marks` | `timeBlockId\|yyyy-MM-dd` | `SessionMark.toJson()` |
 /// | `focus_sessions` | `id` | `FocusSession.toJson()` (docs/FOCUS.md) |
+/// | `goal_profiles` | `id` | `GoalProfile.toJson()` (onboarding answers) |
 ///
 /// Data written before the rework (boxes `project_targets` and
 /// `project_actions`) is converted once by `migrateProjectsStorage` (see
@@ -42,6 +44,7 @@ class HiveProjectRepository extends CachedProjectRepository {
     ProjectEntityKind.consistentAction: 'project_consistent_actions',
     ProjectEntityKind.sessionMark: 'project_session_marks',
     ProjectEntityKind.focusSession: 'focus_sessions',
+    ProjectEntityKind.goalProfile: 'goal_profiles',
   };
 
   final Map<ProjectEntityKind, Box<String>> _boxes;
@@ -91,6 +94,7 @@ class HiveProjectRepository extends CachedProjectRepository {
       sessionMarks: read(ProjectEntityKind.sessionMark, SessionMark.fromJson),
       focusSessions:
           read(ProjectEntityKind.focusSession, FocusSession.fromJson),
+      goalProfiles: read(ProjectEntityKind.goalProfile, GoalProfile.fromJson),
     ));
   }
 

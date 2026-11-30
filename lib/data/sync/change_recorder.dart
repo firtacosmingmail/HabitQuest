@@ -21,6 +21,9 @@ enum SyncEntityType {
 
   /// A focus timer run (`FocusSession`, docs/FOCUS.md).
   focusSession,
+
+  /// The onboarding answers of a goal (`GoalProfile`, docs/PROJECTS.md).
+  goalProfile,
 }
 
 /// Receives "this entity changed locally" notes from the repositories, so
