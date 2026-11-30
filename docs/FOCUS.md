@@ -109,8 +109,9 @@ both the habit range `[0, 2^30)` and the Projects range `[2^30, 2^31)`, so
 neither controller cancels it as stale). Title **"Block done"**, body
 `"<label> is done. Take a breath."`, at `plannedEnd` rounded **up** to the
 minute (schedulers drop seconds). Payload `focus:<sessionId>`
-(`kFocusPayloadPrefix`): a tap handler (Reminders task) should open
-`/focus`. Uses the shared `NotificationScheduler`
+(`kFocusPayloadPrefix`): a tap opens `/focus` (`notificationTapLocation`
+in `lib/features/notifications/notification_taps.dart`, README "Projects
+notifications"). Uses the shared `NotificationScheduler`
 (`FakeNotificationScheduler` in tests). Scheduled while running; cancelled
 on pause, finish and abandon; rescheduled on resume, on `init()` / resume
 of the app and when a synced change arrives.
@@ -122,9 +123,11 @@ of the app and when a synced change arrives.
 | `/focus` (`AppRoutes.focus`) | `FocusScreen`: the running / paused session, or a calm empty state. |
 | `/focus/start?block=<timeBlockId>&date=<yyyy-MM-dd>` (`AppRoutes.focusStart(blockId, date)`) | Starts a session on that block session (date defaults to today), then shows it. If another block is running it shows that one with a note; if the same one runs it just shows it. |
 
-Both are top-level (full screen, above the tabs). For the Reminders task:
-map `perseveo://focus/start?block=…&date=…` to `AppRoutes.focusStart(...)`
-in `widget_links.dart` / the router redirect.
+Both are top-level (full screen, above the tabs). Deep links:
+`perseveo://focus` → `/focus` and `perseveo://focus/start?block=…&date=…` →
+`AppRoutes.focusStart(...)` (`widget_links.dart`, `kFocusLinkHost`, used by
+the router redirect). The session start reminder's tap and its **Start
+focus** action open `/focus/start` for that block and date.
 
 The project screen shows **Start focus** on today's sessions
 (`start-focus-<timeBlockId>|<date>`; "Focus running" when that session's

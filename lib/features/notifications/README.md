@@ -47,6 +47,15 @@ range (`isHabitReminderId`), and the Projects controller only in its own.
 `NotificationsBootstrap` starts it after the habit reminders and re-plans it
 on resume and on sign-in / sign-out. See the README "Projects notifications".
 
+## Taps
+
+`notification_taps.dart` is the one place that reads payloads
+(`notificationTapLocation`). `MobileNotificationScheduler` reports taps and
+action taps (also the one that launched the app) to `NotificationTapHub`
+(`notificationTapsProvider`); `NotificationsBootstrap` routes them when
+`FeatureFlags.focusTimer` is on. `ExactAlarmAccess` (mobile scheduler, fake)
+backs the Settings "Alarms & reminders" row (`exactAlarmsAllowedProvider`).
+
 ## Platform behaviour
 
 | Platform | Behaviour |

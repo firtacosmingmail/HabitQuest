@@ -364,23 +364,53 @@ signs in).
   minutes is skipped rather than replayed.
 - **Projects notifications** use the same setup on Android and iOS (same
   plugin, channel, time zone handling and permission prompt). On web they
-  are a no-op.
+  are a no-op; Settings says so, and that browser reminders only fire while
+  a tab is open.
 
 ### Projects notifications
 
-Three kinds, each with a toggle in **Settings** (Profile → 🔔
+Four kinds, each with a toggle in **Settings** (Profile → 🔔
 Notifications, `/profile/settings`). All default to on, are stored on this
 device only (hive box `project_notification_settings`, not synced), and
 turning one off cancels its pending notifications at once.
 
 | Kind | When | Skipped when |
 |---|---|---|
-| ⚔️ Time block starts | At the start time of each session of a project time block (open-ended blocks included, within the rolling window); the title names the block label, or the project when it has none | The session is marked attended, the project is archived |
+| 🕒 Time block starts | At the start time of each session of a project time block (open-ended blocks included, within the rolling window); the title names the block label, or the project when it has none. With the focus timer (`FeatureFlags.focusTimer`) it carries a **Start focus** action | The session is marked attended, the project is archived |
+| 🔔 15 minutes before | `kWorkSplitLeadTime` before each session start (behind `FeatureFlags.focusTimer`; hidden in Settings when off) | Same as the start; a lead already past is skipped |
 | ⏳ Goal deadlines | 3 days before, 1 day before and on the morning of a goal's deadline, at **09:00** (`kProjectMorningHour`) | The goal is done, the project is archived |
 | 📦 Plan task deliveries | The day before a plan task's delivery date, at **09:00** | The task is done, its goal is done, the project is archived, no delivery date |
 
-Times already past are never scheduled. Copy rotates through fun messages
-in the habit reminders' tone (`project_notification_messages.dart`).
+Times already past are never scheduled. Copy is calm and plain (no game
+talk) and rotates through a few variants (`project_notification_messages.dart`).
+
+**Taps (focus timer on).** One place, `notificationTapLocation` in
+`lib/features/notifications/notification_taps.dart`, reads every payload;
+`NotificationsBootstrap` routes the result (a tap that launched the app
+included):
+
+| Payload | Tap / action | Opens |
+|---|---|---|
+| `project:<projectId>\|<timeBlockId>\|<yyyy-MM-dd>` (session start) | Plain tap or **Start focus** | `/focus/start?block=…&date=…` |
+| `project:<projectId>` (lead, deadline, task) | Plain tap | The project |
+| `focus:<sessionId>` ("Block done") | Plain tap | `/focus` |
+| A habit id | Plain tap | Nothing (the app opens) |
+
+With the flag off, payloads are `project:<projectId>`, there is no action
+and taps do not navigate (as before). The action is an
+`AndroidNotificationAction` (`showsUserInterface`) on Android and the
+`session_start` `DarwinNotificationCategory` on iOS, registered by
+`MobileNotificationScheduler`. The same targets exist as deep links:
+`perseveo://focus` and `perseveo://focus/start?block=…&date=…`
+(`widget_links.dart`, used by the router redirect).
+
+**Exact alarms (Android).** Session starts and leads need to be on time,
+so on Android they use exact alarms when `SCHEDULE_EXACT_ALARM` ("Alarms &
+reminders") is granted, re-checked on every re-plan, and inexact alarms
+otherwise. When it is off and one of those two toggles is on, Settings shows
+a warning row whose **Allow** button opens the system screen (re-checked on
+resume). `USE_EXACT_ALARM` is not declared: Play only allows it for
+alarm-clock and calendar apps.
 
 **Rolling window and cap.** iOS keeps at most **64 pending notifications per
 app, shared with the habit reminders**. Projects therefore schedule only the
@@ -398,7 +428,7 @@ removes the notifications of deleted items.
 
 **Ids.** Habit reminders use ids `[0, 2^30)`; Projects notifications use
 `2^30 + (fnv1a(key) & 0x3FFFFFFF)` in `[2^30, 2^31)`, with a stable key per
-occurrence (`split|<timeBlockId>|<date>`, `deadline|<goalId>|<3|1|0>`,
+occurrence (`split|<timeBlockId>|<date>`, `lead|<timeBlockId>|<date>`, `deadline|<goalId>|<3|1|0>`,
 `task|<taskId>`). Each controller only cancels its own range, so project
 notifications never cancel habit reminders and the other way round. Code:
 `lib/features/projects/notifications/` (pure planner, controller, settings)
