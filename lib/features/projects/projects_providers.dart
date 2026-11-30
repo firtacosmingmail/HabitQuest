@@ -7,7 +7,9 @@ library;
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../data/sync/string_store.dart';
 import '../../domain/providers.dart';
+import 'data/missed_block_prompt_store.dart';
 import 'data/project_repository.dart';
 import 'domain/project_events.dart';
 import 'domain/project_service.dart';
@@ -155,4 +157,10 @@ final remoteProjectChangesProvider = Provider<Stream<ProjectChangeEvent>>(
 final sessionAttendanceEventsProvider =
     Provider<Stream<SessionAttendanceEvent>>(
   (ref) => ref.watch(projectServiceProvider).attendanceEvents,
+);
+
+/// The sessions the missed-block sheet was already offered for on app open
+/// (device-local). `main.dart` overrides it with a hive-backed store.
+final missedBlockPromptStoreProvider = Provider<MissedBlockPromptStore>(
+  (ref) => MissedBlockPromptStore(MemoryStringStore()),
 );

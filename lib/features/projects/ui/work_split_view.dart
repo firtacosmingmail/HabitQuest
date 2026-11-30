@@ -9,15 +9,19 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 
+import '../../../core/config/feature_flags.dart';
 import '../../../core/router/app_routes.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/utils/dates.dart';
 import '../../../domain/providers.dart';
+import '../../focus/focus_providers.dart';
+import '../domain/missed_block.dart';
 import '../domain/sessions.dart';
 import '../models/projects_data.dart';
 import '../models/session.dart';
 import '../models/goal.dart';
 import '../projects_providers.dart';
+import 'missed_block_sheet.dart';
 import 'widgets/project_widgets.dart';
 import '../../habits/widgets/check_in_button.dart';
 
@@ -988,7 +992,7 @@ Future<void> showSessionSheet(
   isScrollControlled: true,
   builder: (_) => _SessionSheet(
     timeBlockId: session.timeBlockId,
-    date: session.date,
+    date: session.originalDate,
     fallback: session,
     canAttend: canAttend,
   ),
@@ -996,6 +1000,9 @@ Future<void> showSessionSheet(
 
 class _SessionSheet extends ConsumerWidget {
   final String timeBlockId;
+
+  /// The session's identity (original) day; [fallback] has the day it
+  /// takes place.
   final DateTime date;
   final Session fallback;
   final bool canAttend;
@@ -1063,7 +1070,7 @@ class _SessionSheet extends ConsumerWidget {
                 ),
                 const SizedBox(width: 6),
                 Text(
-                  '${longDate(date)} · '
+                  '${longDate(fallback.date)} · '
                   '${fallback.startTime}–${fallback.endTime}',
                   style: theme.textTheme.bodyLarge,
                 ),
@@ -1101,6 +1108,22 @@ class _SessionSheet extends ConsumerWidget {
                   color: theme.colorScheme.onSurfaceVariant,
                 ),
               ),
+            if (_slippedBy(ref, attended)) ...[
+              const SizedBox(height: 12),
+              OutlinedButton.icon(
+                key: const ValueKey('session-sheet-plans-changed'),
+                onPressed: () {
+                  final navigator = Navigator.of(context);
+                  navigator.pop();
+                  showMissedBlockSheet(
+                    navigator.context,
+                    session: fallback.withAttended(attended),
+                  );
+                },
+                icon: const Icon(Icons.event_repeat_rounded),
+                label: const Text('Plans changed? Move it or let it go'),
+              ),
+            ],
             const SizedBox(height: 16),
             if (project != null)
               FilledButton.icon(
@@ -1120,6 +1143,19 @@ class _SessionSheet extends ConsumerWidget {
           ],
         ),
       ),
+    );
+  }
+}
+
+extension on _SessionSheet {
+  /// Whether the missed-block sheet applies (FeatureFlags.missedBlock):
+  /// the session ended, is not attended and has no focus session.
+  bool _slippedBy(WidgetRef ref, bool attended) {
+    if (!ref.watch(featureFlagsProvider).missedBlock) return false;
+    return isMissedSession(
+      fallback.withAttended(attended),
+      now: ref.watch(clockProvider)(),
+      hasFocusSession: ref.read(focusServiceProvider).hasFocusSession,
     );
   }
 }

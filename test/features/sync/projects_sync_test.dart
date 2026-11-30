@@ -155,7 +155,8 @@ void main() {
         {for (final e in b.remoteProjectEvents) (e.kind, e.type)},
         {
           for (final k in ProjectEntityKind.values)
-            if (k != ProjectEntityKind.focusSession)
+            if (k != ProjectEntityKind.focusSession &&
+                k != ProjectEntityKind.sessionOverride)
               (k, ProjectChangeType.created),
         },
       );

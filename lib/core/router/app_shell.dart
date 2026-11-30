@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../domain/providers.dart';
+import '../../features/projects/ui/missed_block_sheet.dart';
 
 /// Bottom-navigation shell for the Habits / Projects / Calendar / Quest tabs.
 ///
@@ -23,10 +24,19 @@ class _AppShellState extends ConsumerState<AppShell> {
   @override
   void initState() {
     super.initState();
-    // Roll "today" over when the app comes back after midnight.
+    // Roll "today" over when the app comes back after midnight, and offer
+    // the missed-block sheet on each open (FeatureFlags.missedBlock).
     _lifecycle = AppLifecycleListener(
-      onResume: () => ref.invalidate(todayProvider),
+      onResume: () {
+        ref.invalidate(todayProvider);
+        _offerMissedBlocks();
+      },
     );
+    WidgetsBinding.instance.addPostFrameCallback((_) => _offerMissedBlocks());
+  }
+
+  void _offerMissedBlocks() {
+    if (mounted) offerMissedBlocks(context, ref);
   }
 
   @override

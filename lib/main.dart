@@ -16,6 +16,7 @@ import 'features/goal_habits/goal_habits_bootstrap.dart';
 import 'features/notifications/notifications_bootstrap.dart';
 import 'features/projects/data/goal_habits_migration.dart';
 import 'features/projects/data/hive_project_repository.dart';
+import 'features/projects/data/missed_block_prompt_store.dart';
 import 'features/projects/data/projects_storage_migration.dart';
 import 'features/projects/notifications/project_notification_settings.dart';
 import 'features/projects/notifications/project_notifications_providers.dart';
@@ -51,6 +52,10 @@ Future<void> main() async {
   final projectNotificationSettings = ProjectNotificationSettingsStore(
     await HiveStringStore.open(ProjectNotificationSettingsStore.boxName),
   );
+  // Sessions the missed-block sheet was already offered for (device-local).
+  final missedBlockPrompts = MissedBlockPromptStore(
+    await HiveStringStore.open(MissedBlockPromptStore.boxName),
+  );
   // Today's quote and the saved quotes, for offline use.
   final quotesCache = QuotesCache(
     await HiveStringStore.open(QuotesCache.boxName),
@@ -65,6 +70,7 @@ Future<void> main() async {
         syncQueueProvider.overrideWithValue(queue),
         syncMetaProvider.overrideWithValue(meta),
         quotesCacheProvider.overrideWithValue(quotesCache),
+        missedBlockPromptStoreProvider.overrideWithValue(missedBlockPrompts),
         projectNotificationSettingsStoreProvider.overrideWithValue(
           projectNotificationSettings,
         ),

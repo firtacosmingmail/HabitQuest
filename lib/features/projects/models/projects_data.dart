@@ -3,13 +3,14 @@ import 'goal.dart';
 import 'plan_task.dart';
 import 'project.dart';
 import 'session_mark.dart';
+import 'session_override.dart';
 import 'time_block.dart';
 
 /// An immutable snapshot of every VISIBLE projects record.
 ///
 /// Visibility cascades: a record is hidden when it or any ancestor is
 /// deleted (project → goal → plan task / consistent action; project → time
-/// block → session mark). Archived projects stay visible (filter on
+/// block → session mark / session override). Archived projects stay visible (filter on
 /// `Project.archived`).
 ///
 /// Lists are sorted: projects, goals and time blocks by `createdAt` (then
@@ -25,6 +26,9 @@ class ProjectsData {
   /// Visible session marks by `SessionMark.key` (any `attended` value).
   final Map<String, SessionMark> sessionMarks;
 
+  /// Visible (not tombstoned) session overrides by `SessionOverride.key`.
+  final Map<String, SessionOverride> sessionOverrides;
+
   final Map<String, Project> _projectsById;
   final Map<String, Goal> _goalsById;
   final Map<String, TimeBlock> _timeBlocksById;
@@ -38,6 +42,7 @@ class ProjectsData {
     this.timeBlocks,
     this.consistentActions,
     this.sessionMarks,
+    this.sessionOverrides,
   )   : _projectsById = {for (final p in projects) p.id: p},
         _goalsById = {for (final g in goals) g.id: g},
         _timeBlocksById = {for (final b in timeBlocks) b.id: b},
@@ -55,6 +60,7 @@ class ProjectsData {
     Iterable<TimeBlock> timeBlocks = const [],
     Iterable<ConsistentAction> consistentActions = const [],
     Iterable<SessionMark> sessionMarks = const [],
+    Iterable<SessionOverride> sessionOverrides = const [],
   }) {
     final ps = projects.where((p) => !p.isDeleted).toList()
       ..sort((a, b) => _byCreated(a.createdAt, a.id, b.createdAt, b.id));
@@ -87,6 +93,10 @@ class ProjectsData {
       for (final m in sessionMarks)
         if (m.deletedAt == null && bIds.contains(m.timeBlockId)) m.key: m,
     };
+    final overrides = {
+      for (final o in sessionOverrides)
+        if (!o.isDeleted && bIds.contains(o.timeBlockId)) o.key: o,
+    };
     return ProjectsData._(
       List.unmodifiable(ps),
       List.unmodifiable(gs),
@@ -94,6 +104,7 @@ class ProjectsData {
       List.unmodifiable(bs),
       List.unmodifiable(cas),
       Map.unmodifiable(marks),
+      Map.unmodifiable(overrides),
     );
   }
 
@@ -122,6 +133,11 @@ class ProjectsData {
 
   List<TimeBlock> timeBlocksOf(String projectId) =>
       timeBlocks.where((b) => b.projectId == projectId).toList();
+
+  /// The visible override of the session of [timeBlockId] originally on
+  /// [date], or `null`.
+  SessionOverride? sessionOverride(String timeBlockId, DateTime date) =>
+      sessionOverrides[SessionOverride.keyFor(timeBlockId, date)];
 
   /// Whether the session of [timeBlockId] on [date] is marked attended.
   bool isAttended(String timeBlockId, DateTime date) =>

@@ -21,6 +21,10 @@ enum SyncEntityType {
 
   /// A focus timer run (`FocusSession`, docs/FOCUS.md).
   focusSession,
+
+  /// A move / shrink / skip of one session (`SessionOverride`,
+  /// docs/PROJECTS.md "Session overrides"); keyed `timeBlockId|yyyy-MM-dd`.
+  sessionOverride,
 }
 
 /// Receives "this entity changed locally" notes from the repositories, so

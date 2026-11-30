@@ -283,10 +283,10 @@ WidgetFocus buildWidgetFocus({
     if (s.attended) continue;
     if (session != null &&
         s.timeBlockId == session.timeBlockId &&
-        dateKey(s.date) == session.date) {
+        dateKey(s.originalDate) == session.date) {
       continue;
     }
-    if (hasFocusSession?.call(s.timeBlockId, s.date) ?? false) continue;
+    if (hasFocusSession?.call(s.timeBlockId, s.originalDate) ?? false) continue;
     final project = data.project(s.projectId);
     if (project == null) continue;
     final label = s.label?.trim();
@@ -297,7 +297,7 @@ WidgetFocus buildWidgetFocus({
         label: _cut(label == null || label.isEmpty ? project.name : label),
         project: _cut(project.name),
         color: projectColor(project.id).toARGB32(),
-        date: dateKey(s.date),
+        date: dateKey(s.originalDate),
         start: s.startTime.toString(),
         end: s.endTime.toString(),
         startsAt: s.start.toUtc(),

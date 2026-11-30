@@ -344,7 +344,8 @@ class SyncEngine {
         records.planTasks.length +
         records.consistentActions.length +
         records.sessionMarks.length +
-        records.focusSessions.length;
+        records.focusSessions.length +
+        records.sessionOverrides.length;
     return records;
   }
 
