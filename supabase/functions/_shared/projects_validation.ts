@@ -15,6 +15,7 @@ import type {
   FocusOutcome,
   FocusSession,
   Goal,
+  GoalProfile,
   GoalStatus,
   JsonObject,
   PlanTask,
@@ -42,6 +43,10 @@ export const MAX_POSITION = 2147483647;
 export const MAX_LABEL_LENGTH = MAX_NAME_LENGTH;
 /** Max length of a consistent action's text. */
 export const MAX_ACTION_TEXT_LENGTH = 500;
+/** Goal profiles: answers per list, free-text length, option id shape. */
+export const MAX_GOAL_PROFILE_ANSWERS = 12;
+export const MAX_OBSTACLE_NOTE_LENGTH = 500;
+const ANSWER_ID = /^[a-z][a-z0-9_]{0,39}$/;
 
 function timestamp(body: JsonObject, field: string): string {
   const v = body[field];
@@ -340,6 +345,52 @@ export function validateFocusSession(body: unknown, pathId?: string): FocusSessi
     pausedSeconds,
     endedAt,
     outcome: outcome as FocusOutcome | null,
+    createdAt: timestamp(b, "createdAt"),
+    updatedAt: timestamp(b, "updatedAt"),
+    deletedAt: optionalTimestamp(b, "deletedAt"),
+  };
+}
+
+/** An option id (`no_time`), or null when absent / null. */
+function optionalAnswerId(body: JsonObject, field: string): string | null {
+  const v = body[field];
+  if (v === undefined || v === null) return null;
+  if (typeof v !== "string" || !ANSWER_ID.test(v)) {
+    throw invalidInput(`${field} must be an option id (snake_case, at most 40 characters) or null`);
+  }
+  return v;
+}
+
+/** A list of distinct option ids ([] when absent). */
+function answerIds(body: JsonObject, field: string): string[] {
+  const v = body[field];
+  if (v === undefined || v === null) return [];
+  if (!Array.isArray(v)) throw invalidInput(`${field} must be an array of option ids`);
+  if (v.length > MAX_GOAL_PROFILE_ANSWERS) {
+    throw invalidInput(`${field} must have at most ${MAX_GOAL_PROFILE_ANSWERS} items`);
+  }
+  for (const a of v) {
+    if (typeof a !== "string" || !ANSWER_ID.test(a)) {
+      throw invalidInput(`${field} must contain option ids (snake_case, at most 40 characters)`);
+    }
+  }
+  if (new Set(v).size !== v.length) throw invalidInput(`${field} must not repeat an option`);
+  return v as string[];
+}
+
+/**
+ * A goal's onboarding answers. The option ids are NOT checked against a
+ * list (the app owns it), only their shape.
+ */
+export function validateGoalProfile(body: unknown, pathId?: string): GoalProfile {
+  const b = requireObject(body, "GoalProfile");
+  return {
+    id: resolveUuid(b, pathId),
+    goalId: uuidField(b, "goalId"),
+    goalType: optionalAnswerId(b, "goalType"),
+    obstacles: answerIds(b, "obstacles"),
+    obstacleNote: optionalText(b, "obstacleNote", MAX_OBSTACLE_NOTE_LENGTH),
+    helps: answerIds(b, "helps"),
     createdAt: timestamp(b, "createdAt"),
     updatedAt: timestamp(b, "updatedAt"),
     deletedAt: optionalTimestamp(b, "deletedAt"),

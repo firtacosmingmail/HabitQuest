@@ -6,6 +6,7 @@ import type {
   FocusOutcome,
   FocusSession,
   Goal,
+  GoalProfile,
   GoalStatus,
   PlanTask,
   Project,
@@ -93,6 +94,18 @@ export interface FocusSessionRow extends Server {
   paused_seconds: number;
   ended_at: string | null;
   outcome: string | null;
+  created_at: string;
+  updated_at: string;
+  deleted_at: string | null;
+}
+
+export interface GoalProfileRow extends Server {
+  id: string;
+  goal_id: string;
+  goal_type: string | null;
+  obstacles: string[];
+  obstacle_note: string | null;
+  helps: string[];
   created_at: string;
   updated_at: string;
   deleted_at: string | null;
@@ -285,6 +298,34 @@ export function rowToFocusSession(r: FocusSessionRow): FocusSession {
     pausedSeconds: Number(r.paused_seconds ?? 0),
     endedAt: tsOrNull(r.ended_at),
     outcome: (r.outcome ?? null) as FocusOutcome | null,
+    createdAt: toIsoMillis(r.created_at),
+    updatedAt: toIsoMillis(r.updated_at),
+    deletedAt: tsOrNull(r.deleted_at),
+  };
+}
+
+export function goalProfileToRow(g: GoalProfile): GoalProfileRow {
+  return {
+    id: g.id,
+    goal_id: g.goalId,
+    goal_type: g.goalType,
+    obstacles: g.obstacles,
+    obstacle_note: g.obstacleNote,
+    helps: g.helps,
+    created_at: g.createdAt,
+    updated_at: g.updatedAt,
+    deleted_at: g.deletedAt,
+  };
+}
+
+export function rowToGoalProfile(r: GoalProfileRow): GoalProfile {
+  return {
+    id: r.id,
+    goalId: r.goal_id,
+    goalType: r.goal_type ?? null,
+    obstacles: [...(r.obstacles ?? [])],
+    obstacleNote: r.obstacle_note ?? null,
+    helps: [...(r.helps ?? [])],
     createdAt: toIsoMillis(r.created_at),
     updatedAt: toIsoMillis(r.updated_at),
     deletedAt: tsOrNull(r.deleted_at),

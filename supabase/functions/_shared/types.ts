@@ -130,6 +130,23 @@ export interface FocusSession {
   deletedAt: string | null;
 }
 
+/**
+ * The onboarding answers about one goal (wizard steps 3 and 4). Personal
+ * data. The answers are option ids (short snake_case words); only
+ * `obstacleNote` is free text.
+ */
+export interface GoalProfile {
+  id: string;
+  goalId: string;
+  goalType: string | null;
+  obstacles: string[];
+  obstacleNote: string | null;
+  helps: string[];
+  createdAt: string;
+  updatedAt: string;
+  deletedAt: string | null;
+}
+
 export interface GameState {
   state: JsonObject;
   updatedAt: string;

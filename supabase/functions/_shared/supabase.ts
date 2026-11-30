@@ -2,7 +2,7 @@
  * Supabase client creation, caller authentication and the SQL-backed stores.
  *
  * The Projects stores (projects, goals, time blocks, plan tasks, consistent
- * actions, session marks, focus sessions) use the same SQL-backed LWW store as habits and check-ins.
+ * actions, session marks, focus sessions, goal profiles) use the same SQL-backed LWW store as habits and check-ins.
  *
  * Data access always goes through a client created with the anon key plus
  * the caller's JWT, so row-level security applies. The service role key is
@@ -18,6 +18,8 @@ import {
   consistentActionToRow,
   type FocusSessionRow,
   focusSessionToRow,
+  type GoalProfileRow,
+  goalProfileToRow,
   type GoalRow,
   goalToRow,
   type PlanTaskRow,
@@ -27,6 +29,7 @@ import {
   rowToConsistentAction,
   rowToFocusSession,
   rowToGoal,
+  rowToGoalProfile,
   rowToPlanTask,
   rowToProject,
   rowToSessionMark,
@@ -56,6 +59,7 @@ import type {
   FocusSession,
   GameState,
   Goal,
+  GoalProfile,
   Habit,
   PlanTask,
   Project,
@@ -366,6 +370,20 @@ export function focusSessionStore(client: SupabaseClient): ResourceStore<FocusSe
     softDelete: "soft_delete_focus_session",
     pullArgs: (q) => ({ p_since: q.since, p_time_block_id: q.parentId }),
     foreignKey: pushParentFirst("focus session", "time block"),
+  });
+}
+
+export function goalProfileStore(client: SupabaseClient): ResourceStore<GoalProfile> {
+  return new SqlResourceStore<GoalProfile, GoalProfileRow>(client, {
+    table: "goal_profiles",
+    toRow: goalProfileToRow,
+    fromRow: rowToGoalProfile,
+    pull: "pull_goal_profiles",
+    upsert: "upsert_goal_profile",
+    upsertMany: "upsert_goal_profiles",
+    softDelete: "soft_delete_goal_profile",
+    pullArgs: (q) => ({ p_since: q.since, p_goal_id: q.parentId }),
+    foreignKey: pushParentFirst("goal profile", "goal"),
   });
 }
 
