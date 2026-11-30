@@ -16,6 +16,7 @@ import 'package:habit_quest/features/auth/auth_providers.dart';
 import 'package:habit_quest/features/auth/session_store.dart';
 import 'package:habit_quest/features/projects/data/project_repository.dart';
 import 'package:habit_quest/features/projects/models/clock_time.dart';
+import 'package:habit_quest/features/projects/models/goal.dart';
 import 'package:habit_quest/features/projects/models/time_block.dart';
 import 'package:habit_quest/features/projects/projects_providers.dart';
 import 'package:habit_quest/features/quotes/quotes_providers.dart';
@@ -30,6 +31,7 @@ import 'package:habit_quest/features/widgets_bridge/work_split_snapshot.dart';
 import '../../helpers/fixtures.dart';
 import '../../helpers/test_app.dart';
 import '../focus/focus_test_helpers.dart';
+import '../projects/helpers.dart' show goal, project;
 
 Future<void> settle() async {
   for (var i = 0; i < 5; i++) {
@@ -106,6 +108,29 @@ void main() {
       expect(store.refreshCount, greaterThan(0));
     },
   );
+
+  test('Today habits widget: the habits of the active goals and the '
+      'unlinked ones, like the Today tab', () async {
+    projectRepo = InMemoryProjectRepository(
+      seed: ProjectRecords(
+        projects: [project('p1')],
+        goals: [
+          goal('g1', deadline: d(2026, 12, 31)),
+          goal('g2', deadline: d(2026, 12, 31), status: GoalStatus.done),
+        ],
+      ),
+    );
+    repo = InMemoryHabitRepository(
+      habits: [
+        habit(id: 'a', name: 'Walk'),
+        habit(id: 'b').copyWith(goalId: () => 'g1'),
+        habit(id: 'c').copyWith(goalId: () => 'g2'),
+      ],
+    );
+    final c = container();
+    await started(c);
+    expect(stored().habits.map((h) => h.id), ['a', 'b']);
+  });
 
   test('rewrites the snapshot on a CompletionEvent', () async {
     final c = container();

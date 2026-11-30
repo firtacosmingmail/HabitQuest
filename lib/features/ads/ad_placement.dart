@@ -1,7 +1,10 @@
-/// Where an ad slot sits. Ads are only ever placed on these two screens:
-/// never on login, profile, splash, edit or create screens.
+/// Where an ad slot sits (free accounts only, `entitlements.showAds`). Ads
+/// are only ever placed on these two screens: never on login, profile,
+/// splash, edit or create screens, the focus timer (`/focus`), the wizards
+/// (`/welcome`, the new-goal wizard), Week or Goals.
 enum AdPlacement {
-  /// Inline in the Habits list, between habit cards.
+  /// Inline in the Today tab's habit list, between habit cards (the unit
+  /// keeps its old "habits list" name and AdMob ids). All habits has none.
   habitsList,
 
   /// On the habit details screen, under the monthly calendar.

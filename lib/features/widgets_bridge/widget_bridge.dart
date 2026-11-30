@@ -17,6 +17,7 @@ import '../focus/focus_providers.dart';
 import '../projects/models/projects_data.dart';
 import '../projects/projects_providers.dart';
 import '../quotes/quotes_providers.dart';
+import '../today/today.dart';
 import 'platform_widget_bridge.dart';
 import 'widget_constants.dart';
 import 'widget_snapshot.dart';
@@ -254,15 +255,29 @@ class WidgetBridge {
     final due = _ref.read(dueTodayProvider);
     if (signedIn && !due.hasValue) return null;
     final daily = _ref.read(todayQuoteProvider).value;
+    // The Today habits widget lists what the Today tab lists: the habits
+    // of the active goals and the unlinked ones (goal habits on; while the
+    // projects data load, every habit).
+    final projects = _ref.read(featureFlagsProvider).goalHabits
+        ? _ref.read(projectsDataProvider).value
+        : null;
+    final dueToday = due.value ?? const [];
+    final allHabits = _ref.read(habitsProvider).value;
     return buildWidgetSnapshot(
       signedIn: signedIn,
       today: _ref.read(todayProvider),
-      dueToday: due.value ?? const [],
+      dueToday: projects == null ? dueToday : todayHabits(dueToday, projects),
       log: _ref.read(completionsProvider).value ?? const CompletionLog.empty(),
-      // Signed out too: the Daily quote widget shows the public quote.
+      // Kept for the retired Daily quote widget's snapshot format (the
+      // widget itself no longer shows it).
       quote: daily?.quote,
       quoteDay: daily?.date,
-      allHabits: _ref.read(habitsProvider).value,
+      allHabits: projects == null || allHabits == null
+          ? allHabits
+          : [
+              for (final h in allHabits)
+                if (isTodayHabit(h, projects)) h,
+            ],
       focus: signedIn ? _buildFocus() : null,
       now: _now(),
     );

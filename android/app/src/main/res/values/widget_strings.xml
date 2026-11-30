@@ -9,11 +9,13 @@
     <string name="widget_habits_none_today">No habits today.</string>
     <string name="widget_habit_check">Check off %1$s</string>
     <string name="widget_habit_uncheck">Undo %1$s</string>
-    <!-- Daily quote widget -->
-    <string name="widget_quote_label">Daily quote</string>
-    <string name="widget_quote_description">A new uplifting quote every day.</string>
-    <string name="widget_quote_title">Quote of the day</string>
+    <!-- Daily quote widget: RETIRED (hidden from the picker; widgets already
+         placed show widget_quote_retired and open the app). -->
+    <string name="widget_quote_label">Daily quote (retired)</string>
+    <string name="widget_quote_description">No longer updated. You can remove it from your home screen.</string>
+    <string name="widget_quote_title">Daily quote</string>
     <string name="widget_quote_empty">Today\'s quote appears here.</string>
+    <string name="widget_quote_retired">This widget is retired. Touch and hold it to remove it.</string>
     <!-- Work split widget -->
     <string name="widget_worksplit_label">Work split</string>
     <string name="widget_worksplit_description">Your project time blocks and deadlines: today, this week or this month.</string>

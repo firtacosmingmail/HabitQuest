@@ -5,6 +5,8 @@ import 'package:habit_quest/data/repositories/in_memory_habit_repository.dart';
 import 'package:habit_quest/features/focus/ui/focus_screen.dart';
 import 'package:habit_quest/features/game/game_providers.dart';
 import 'package:habit_quest/features/habits/habits_screen.dart';
+import 'package:habit_quest/features/notifications/notifications_providers.dart';
+import 'package:habit_quest/features/notifications/scheduler/fake_notification_scheduler.dart';
 import 'package:habit_quest/features/projects/data/project_repository.dart';
 import 'package:habit_quest/features/projects/models/goal.dart';
 import 'package:habit_quest/features/projects/models/plan_task.dart';
@@ -80,6 +82,11 @@ void main() {
       projectRepository: projects ?? seededRepo(),
       clock: clock,
       initialLocation: '/today',
+      overrides: [
+        notificationSchedulerProvider.overrideWithValue(
+          FakeNotificationScheduler(),
+        ),
+      ],
     );
   }
 

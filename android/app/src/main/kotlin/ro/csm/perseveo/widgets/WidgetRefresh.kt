@@ -127,7 +127,8 @@ object WidgetRefresh {
 
     fun hasWidgets(context: Context): Boolean {
         val manager = AppWidgetManager.getInstance(context) ?: return false
-        return listOf(TodayHabitsWidgetReceiver::class.java, DailyQuoteWidgetReceiver::class.java).any {
+        // The retired Daily quote widget needs no refresh.
+        return listOf(TodayHabitsWidgetReceiver::class.java).any {
             manager.getAppWidgetIds(ComponentName(context, it)).isNotEmpty()
         }
     }

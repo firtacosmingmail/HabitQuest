@@ -10,6 +10,26 @@ All names below are defined once in
 Native code must use exactly these values. The package is
 [`home_widget` 0.10.0](https://pub.dev/packages/home_widget).
 
+## Release A (implementation plan phase 4)
+
+- **Today's habits** lists what the Today tab lists: today's habits of the
+  active goals (live, not done, project not archived) plus the habits "Not
+  linked to a goal" (`todayHabits` in `lib/features/today/today.dart`,
+  applied by `WidgetBridge.buildCurrentSnapshot`; the upcoming days too).
+- **Work split** and **Focus** are unchanged.
+- **Daily quote is retired.** It stays registered so a widget already placed
+  keeps rendering, but shows a static "This widget is retired" card that
+  opens the app (`perseveo://open`) and reads no data. Android hides it from
+  the picker (`android:widgetFeatures="hide_from_picker"`, no update period,
+  no refresh work). WidgetKit cannot hide a kind, so on iOS it is listed as
+  "Daily quote (retired)". The snapshot keeps its `quote` field for format
+  compatibility. The older sections below describe the quote as it was.
+- **Links:** `perseveo://open`, `perseveo://widget/toggle?...` and the old
+  `perseveo://quotes` open the Today tab (`/today`);
+  `perseveo://calendar/work-split?date=` opens the Week tab (`/week?date=`).
+  Old in-app locations redirect: `/calendar` → `/week`, `/quest` and `/quote`
+  → `/today`.
+
 ## Storage
 
 | | iOS | Android |
