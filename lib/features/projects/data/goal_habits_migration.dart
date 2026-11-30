@@ -46,6 +46,10 @@ const migratedHabitEmoji = '🎯';
 /// kept as an int so the data layer stays free of Flutter).
 const migratedHabitColor = 0xFF4361EE;
 
+/// A habit name is at most 200 characters (server `habits.name`), a
+/// consistent action's text up to 500: longer texts are cut.
+const maxMigratedNameLength = 200;
+
 const _markerKey = 'goalHabitsVersion';
 
 /// The stores the migration reads and writes.
@@ -100,7 +104,7 @@ Future<List<String>> migrateConsistentActionsToHabits(
     if (id is! String || goalId is! String || text is! String) continue;
     if (createdAt is! String) continue;
     if (action['deletedAt'] != null) continue;
-    final name = text.trim();
+    final name = _limit(text.trim(), maxMigratedNameLength);
     if (name.isEmpty) continue;
     // Never overwrite a habit (or a habit tombstone) with this id.
     if (s.habits.get(id) != null) continue;
@@ -147,6 +151,13 @@ Future<List<String>> migrateConsistentActionsToHabits(
 
   await s.meta.put(_markerKey, '$goalHabitsMigrationVersion');
   return created;
+}
+
+String _limit(String s, int max) {
+  final runes = s.runes;
+  return runes.length <= max
+      ? s
+      : String.fromCharCodes(runes.take(max)).trimRight();
 }
 
 int _maxSeq(StringStore? queue) {

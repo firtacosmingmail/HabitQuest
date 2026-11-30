@@ -219,6 +219,12 @@ void main() {
     expect(actions.data, before);
   });
 
+  test('long texts are cut to the habit name limit', () async {
+    await actions.put('long', jsonEncode(action('long', 'g1', 'x' * 500)));
+    await migrateConsistentActionsToHabits(stores(), now: () => now);
+    expect(habit('long').name.length, maxMigratedNameLength);
+  });
+
   test('unreadable entries are skipped; works without a sync queue', () async {
     await actions.put('bad', '{not json');
     final created = await migrateConsistentActionsToHabits(
@@ -231,6 +237,7 @@ void main() {
       now: () => now,
     );
     expect(created, hasLength(4));
+    expect(habits.get('bad'), isNull);
   });
 
   test('Habit.goalId round-trips through JSON and old JSON has none', () {

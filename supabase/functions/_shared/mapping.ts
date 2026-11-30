@@ -14,6 +14,8 @@ export interface HabitRow {
   archived: boolean;
   updated_at: string;
   deleted_at: string | null;
+  /** Omitted on write when the client did not send `goalId` (kept as is). */
+  goal_id?: string | null;
   server_updated_at?: string;
 }
 
@@ -50,6 +52,7 @@ export function habitToRow(h: Habit): HabitRow {
     archived: h.archived,
     updated_at: h.updatedAt,
     deleted_at: h.deletedAt,
+    ...(h.goalId === undefined ? {} : { goal_id: h.goalId }),
   };
 }
 
@@ -65,6 +68,7 @@ export function rowToHabit(r: HabitRow): Habit {
     archived: r.archived,
     updatedAt: toIsoMillis(r.updated_at),
     deletedAt: tsOrNull(r.deleted_at),
+    goalId: r.goal_id ?? null,
   };
 }
 
