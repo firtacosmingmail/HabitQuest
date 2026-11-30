@@ -34,6 +34,7 @@ RemoteHabit habitToRemote(Habit h) => RemoteHabit(
   archived: h.archived,
   updatedAt: h.updatedAt,
   deletedAt: h.deletedAt,
+  goalId: h.goalId,
 );
 
 Habit habitFromRemote(RemoteHabit r) {
@@ -51,6 +52,7 @@ Habit habitFromRemote(RemoteHabit r) {
     archived: r.archived,
     updatedAt: r.updatedAt,
     deletedAt: r.deletedAt,
+    goalId: r.goalId,
   );
 }
 

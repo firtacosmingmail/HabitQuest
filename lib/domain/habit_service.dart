@@ -46,7 +46,8 @@ class HabitService {
   /// Today's date according to the injected clock.
   DateTime get today => dateOnly(_now());
 
-  /// Creates and persists a habit. [startDate] defaults to today.
+  /// Creates and persists a habit. [startDate] defaults to today. [goalId]
+  /// links it to a goal (Phase 4); `null` = not linked.
   Future<Habit> createHabit({
     required String name,
     required String emoji,
@@ -54,6 +55,7 @@ class HabitService {
     HabitSchedule schedule = const DailySchedule(),
     ReminderTime? reminderTime,
     DateTime? startDate,
+    String? goalId,
   }) async {
     final trimmed = name.trim();
     if (trimmed.isEmpty) {
@@ -69,6 +71,7 @@ class HabitService {
       createdAt: _now(),
       startDate: startDate ?? today,
       updatedAt: _now().toUtc(),
+      goalId: goalId,
     );
     await _repository.saveHabit(habit);
     _habitChanges.add(

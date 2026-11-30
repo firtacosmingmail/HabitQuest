@@ -18,7 +18,18 @@ Deno.test("habit JSON ↔ row round-trip", () => {
   const row = habitToRow(h);
   assertEquals(row.reminder_time, "08:30");
   assertEquals(row.color, 0xff2196f3);
-  assertEquals(rowToHabit(row), h);
+  assertEquals(rowToHabit(row), { ...h, goalId: null });
+});
+
+Deno.test("habit goalId: absent stays absent in the row (old apps), null and a UUID are written", () => {
+  const old = habitToRow(validateHabit(habitBody()));
+  assertEquals("goal_id" in old, false);
+  const cleared = habitToRow(validateHabit(habitBody({ goalId: null })));
+  assertEquals(cleared.goal_id, null);
+  const linked = validateHabit(habitBody({ goalId: "6F1C1D52-2D1B-4B7B-9C6E-6A0E0E7C2B11" }));
+  const row = habitToRow(linked);
+  assertEquals(row.goal_id, "6f1c1d52-2d1b-4b7b-9c6e-6a0e0e7c2b11");
+  assertEquals(rowToHabit(row), linked);
 });
 
 Deno.test("rowToHabit normalises Postgres timestamps and bigint", () => {

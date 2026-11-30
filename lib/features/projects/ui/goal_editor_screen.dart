@@ -6,6 +6,8 @@ import '../../../core/router/app_routes.dart';
 import '../../../core/utils/dates.dart';
 import '../../../core/widgets/message_view.dart';
 import '../../../domain/providers.dart';
+import '../../goal_habits/goal_habits_providers.dart';
+import '../../goal_habits/ui/goal_habits_section.dart';
 import '../models/consistent_action.dart';
 import '../models/plan_task.dart';
 import '../models/goal.dart';
@@ -17,6 +19,8 @@ import 'widgets/project_widgets.dart';
 /// still works as a one-screen create. Fields: title, deadline and status (manual), the
 /// PLAN (tasks with an optional delivery date, checked off by the user) and
 /// the CONSISTENT ACTIONS (text items). Time blocks live on the project.
+/// With `FeatureFlags.goalHabits` on, the consistent actions are replaced by
+/// "Habits for this goal" ([GoalHabitsSection]).
 ///
 /// After creating, the screen is replaced by the editor of the new goal so
 /// the plan and actions can be added.
@@ -139,7 +143,9 @@ class _GoalEditorScreenState extends ConsumerState<GoalEditorScreen> {
     final ok = await confirmDialog(
       context,
       title: 'Delete “${o.title}”?',
-      message: 'Its plan and consistent actions are deleted too.',
+      message: ref.read(goalHabitsEnabledProvider)
+          ? 'Its plan is deleted too. Its habits are archived, not deleted.'
+          : 'Its plan and consistent actions are deleted too.',
       confirmLabel: 'Delete',
     );
     if (!ok) return;
@@ -264,7 +270,10 @@ class _GoalEditorScreenState extends ConsumerState<GoalEditorScreen> {
           ),
           if (_original != null) ...[
             _PlanSection(goal: _original!, color: color),
-            _ConsistentActionsSection(goal: _original!, color: color),
+            if (ref.watch(goalHabitsEnabledProvider))
+              GoalHabitsSection(goal: _original!)
+            else
+              _ConsistentActionsSection(goal: _original!, color: color),
           ] else
             const NoteText(
               'Create the goal first, then add its plan and actions.',

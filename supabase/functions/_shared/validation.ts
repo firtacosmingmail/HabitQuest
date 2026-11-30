@@ -131,6 +131,10 @@ export function validateHabit(body: unknown, pathId?: string): Habit {
   if (reminder !== undefined && reminder !== null && !isReminderTime(reminder)) {
     throw invalidInput('reminderTime must be "HH:mm" or null');
   }
+  const goalId = body.goalId;
+  if (goalId !== undefined && goalId !== null && !isUuid(goalId)) {
+    throw invalidInput("goalId must be a UUID or null");
+  }
   return {
     id,
     name,
@@ -142,6 +146,8 @@ export function validateHabit(body: unknown, pathId?: string): Habit {
     archived: body.archived === undefined ? false : requireBool(body, "archived"),
     updatedAt: requireTimestamp(body, "updatedAt"),
     deletedAt: optionalTimestamp(body, "deletedAt"),
+    // Absent (older apps) stays undefined so the stored link is kept.
+    ...(goalId === undefined ? {} : { goalId: goalId === null ? null : goalId.toLowerCase() }),
   };
 }
 

@@ -13,6 +13,12 @@ export interface Habit {
   archived: boolean;
   updatedAt: string;
   deletedAt: string | null;
+  /**
+   * The goal this habit serves (a Goal id, lower-case UUID) or null.
+   * `undefined` only on input: the body had no `goalId` (an app version from
+   * before habits could be linked to goals), and the stored value is kept.
+   */
+  goalId?: string | null;
 }
 
 export interface CheckIn {

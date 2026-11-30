@@ -59,6 +59,11 @@ class Habit {
   /// kept so the deletion can sync.
   final DateTime? deletedAt;
 
+  /// The `Goal.id` this habit serves (Phase 4, "habits for this goal"), or
+  /// `null` for a habit not linked to a goal. Optional: habits without a
+  /// goal are first-class and never hidden.
+  final String? goalId;
+
   Habit({
     required this.id,
     required this.name,
@@ -71,6 +76,7 @@ class Habit {
     this.archived = false,
     DateTime? updatedAt,
     DateTime? deletedAt,
+    this.goalId,
   })  : startDate = dateOnly(startDate),
         updatedAt = (updatedAt ?? createdAt).toUtc(),
         deletedAt = deletedAt?.toUtc();
@@ -88,6 +94,7 @@ class Habit {
     bool? archived,
     DateTime? updatedAt,
     DateTime? Function()? deletedAt,
+    String? Function()? goalId,
   }) {
     return Habit(
       id: id,
@@ -102,6 +109,7 @@ class Habit {
       archived: archived ?? this.archived,
       updatedAt: updatedAt ?? this.updatedAt,
       deletedAt: deletedAt != null ? deletedAt() : this.deletedAt,
+      goalId: goalId != null ? goalId() : this.goalId,
     );
   }
 
@@ -117,6 +125,7 @@ class Habit {
         'archived': archived,
         'updatedAt': updatedAt.toIso8601String(),
         'deletedAt': deletedAt?.toIso8601String(),
+        if (goalId != null) 'goalId': goalId,
       };
 
   /// Tolerant of data saved before sync existed (no `updatedAt` /
@@ -143,6 +152,7 @@ class Habit {
         deletedAt: json['deletedAt'] == null
             ? null
             : DateTime.parse(json['deletedAt'] as String),
+        goalId: json['goalId'] as String?,
       );
 
   /// Content equality. [updatedAt] is sync metadata and deliberately not
@@ -159,13 +169,15 @@ class Habit {
       other.createdAt == createdAt &&
       other.startDate == startDate &&
       other.archived == archived &&
-      other.deletedAt == deletedAt;
+      other.deletedAt == deletedAt &&
+      other.goalId == goalId;
 
   @override
   int get hashCode => Object.hash(id, name, emoji, colorValue, schedule,
-      reminderTime, createdAt, startDate, archived, deletedAt);
+      reminderTime, createdAt, startDate, archived, deletedAt, goalId);
 
   @override
   String toString() => 'Habit($id, $emoji $name, $schedule'
+      '${goalId != null ? ', goal $goalId' : ''}'
       '${archived ? ', archived' : ''})';
 }
