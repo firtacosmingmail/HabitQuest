@@ -3,8 +3,12 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED"/>
     <uses-permission android:name="android.permission.VIBRATE"/>
-    <!-- Optional: exact alarms. The app falls back to inexact alarms when the
-         user has not granted it (Android 14+ denies it by default). -->
+    <!-- Optional: exact alarms, for the time block start and 15-minute lead
+         reminders. The app falls back to inexact alarms when the user has not
+         granted it (Android 14+ denies it by default) and Settings shows a
+         row that opens "Alarms & reminders". USE_EXACT_ALARM is deliberately
+         not declared: Google Play only allows it for alarm-clock and calendar
+         apps, and it cannot be revoked by the user. -->
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM"/>
     <application
         android:label="Perseveo"

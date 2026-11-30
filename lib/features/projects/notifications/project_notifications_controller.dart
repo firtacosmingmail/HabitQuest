@@ -27,6 +27,9 @@ class ProjectNotificationsController {
   final Stream<Object?> _triggers;
   final DateTime Function() _now;
 
+  /// `FeatureFlags.focusTimer`: the lead reminder and "Start focus".
+  final bool focusTimer;
+
   StreamSubscription<Object?>? _subscription;
   Future<void> _queue = Future.value();
   bool _started = false;
@@ -44,6 +47,7 @@ class ProjectNotificationsController {
     required ProjectNotificationSettings Function() settings,
     required Stream<Object?> triggers,
     required DateTime Function() now,
+    this.focusTimer = false,
   }) : _data = data,
        _settings = settings,
        _triggers = triggers,
@@ -77,6 +81,7 @@ class ProjectNotificationsController {
       _data(),
       now: _now(),
       settings: _settings(),
+      focusTimer: focusTimer,
     );
     final plannedIds = {for (final n in planned) n.id};
     final pending = (await scheduler.pendingIds()).where(

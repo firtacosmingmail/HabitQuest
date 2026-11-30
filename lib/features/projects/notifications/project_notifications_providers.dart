@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/config/feature_flags.dart';
 import '../../../data/sync/string_store.dart';
 import '../../../domain/providers.dart';
 import '../../notifications/notifications_providers.dart';
@@ -69,6 +70,7 @@ final projectNotificationsControllerProvider =
           settings.changes,
         ]),
         now: ref.watch(clockProvider),
+        focusTimer: ref.watch(featureFlagsProvider).focusTimer,
       );
       ref.onDispose(controller.dispose);
       return controller;

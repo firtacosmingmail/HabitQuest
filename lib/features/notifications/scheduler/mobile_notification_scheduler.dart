@@ -5,6 +5,7 @@ import 'package:flutter_timezone/flutter_timezone.dart';
 import 'package:timezone/data/latest_all.dart' as tzdata;
 import 'package:timezone/timezone.dart' as tz;
 
+import '../notification_taps.dart';
 import '../reminder_request.dart';
 import 'notification_scheduler.dart';
 
@@ -13,21 +14,45 @@ import 'notification_scheduler.dart';
 /// * Daily / weekly reminders use `matchDateTimeComponents` so the OS repeats
 ///   them; one-shots (every-N-days) are plain zoned schedules.
 /// * Android: inexact (`inexactAllowWhileIdle`) unless the user granted the
-///   exact-alarm permission; an exact-alarm failure falls back to inexact.
-class MobileNotificationScheduler implements NotificationScheduler {
+///   exact-alarm permission (`SCHEDULE_EXACT_ALARM`, "Alarms & reminders",
+///   re-checked on every [schedule]); an exact-alarm failure falls back to
+///   inexact. Settings asks for it (see [ExactAlarmAccess]) for the session
+///   start and lead reminders.
+/// * A request with `category == kStartFocusCategory` shows the "Start
+///   focus" action (an `AndroidNotificationAction`, the iOS
+///   `DarwinNotificationCategory` registered at init).
+/// * Taps and action taps (also the one that launched the app) go to
+///   [onTap] (`NotificationTapHub`), routed by `notificationTapLocation`.
+class MobileNotificationScheduler
+    implements NotificationScheduler, ExactAlarmAccess {
   static const channelId = 'habit_reminders';
   static const channelName = 'Habit reminders';
   static const channelDescription = 'Reminders to check in on your habits';
   static const androidIcon = 'ic_stat_habit_quest';
 
   final FlutterLocalNotificationsPlugin _plugin;
+  final void Function(NotificationTap tap)? onTap;
   bool _initialized = false;
   bool _exactAllowed = false;
 
-  MobileNotificationScheduler({FlutterLocalNotificationsPlugin? plugin})
-      : _plugin = plugin ?? FlutterLocalNotificationsPlugin();
+  MobileNotificationScheduler({
+    FlutterLocalNotificationsPlugin? plugin,
+    this.onTap,
+  }) : _plugin = plugin ?? FlutterLocalNotificationsPlugin();
 
-  static const _details = NotificationDetails(
+  static const _androidDetails = AndroidNotificationDetails(
+    channelId,
+    channelName,
+    channelDescription: channelDescription,
+    importance: Importance.high,
+    priority: Priority.high,
+    icon: androidIcon,
+    category: AndroidNotificationCategory.reminder,
+  );
+
+  /// A session start reminder with the "Start focus" action. The action
+  /// opens the app (`showsUserInterface`), which then routes the tap.
+  static const _startFocusDetails = NotificationDetails(
     android: AndroidNotificationDetails(
       channelId,
       channelName,
@@ -36,17 +61,48 @@ class MobileNotificationScheduler implements NotificationScheduler {
       priority: Priority.high,
       icon: androidIcon,
       category: AndroidNotificationCategory.reminder,
+      actions: [
+        AndroidNotificationAction(
+          kStartFocusActionId,
+          kStartFocusActionTitle,
+          showsUserInterface: true,
+        ),
+      ],
     ),
+    iOS: DarwinNotificationDetails(categoryIdentifier: kStartFocusCategory),
+  );
+
+  /// iOS categories, registered once at init.
+  static final _darwinCategories = [
+    DarwinNotificationCategory(
+      kStartFocusCategory,
+      actions: [
+        DarwinNotificationAction.plain(
+          kStartFocusActionId,
+          kStartFocusActionTitle,
+          options: {DarwinNotificationActionOption.foreground},
+        ),
+      ],
+    ),
+  ];
+
+  static NotificationDetails _detailsFor(ReminderRequest r) =>
+      r.category == kStartFocusCategory ? _startFocusDetails : _details;
+
+  static const _details = NotificationDetails(
+    android: _androidDetails,
     iOS: DarwinNotificationDetails(),
   );
 
   AndroidFlutterLocalNotificationsPlugin? get _android => _plugin
       .resolvePlatformSpecificImplementation<
-          AndroidFlutterLocalNotificationsPlugin>();
+        AndroidFlutterLocalNotificationsPlugin
+      >();
 
   IOSFlutterLocalNotificationsPlugin? get _ios => _plugin
       .resolvePlatformSpecificImplementation<
-          IOSFlutterLocalNotificationsPlugin>();
+        IOSFlutterLocalNotificationsPlugin
+      >();
 
   @override
   Future<void> initialize() async {
@@ -55,18 +111,25 @@ class MobileNotificationScheduler implements NotificationScheduler {
     await _initTimeZone();
     try {
       await _plugin.initialize(
-        settings: const InitializationSettings(
-          android: AndroidInitializationSettings(androidIcon),
+        settings: InitializationSettings(
+          android: const AndroidInitializationSettings(androidIcon),
           // Permission is requested explicitly (see requestPermission) only
           // once a habit with a reminder exists.
           iOS: DarwinInitializationSettings(
             requestAlertPermission: false,
             requestBadgePermission: false,
             requestSoundPermission: false,
+            notificationCategories: _darwinCategories,
           ),
         ),
+        onDidReceiveNotificationResponse: _onResponse,
       );
       _exactAllowed = await _android?.canScheduleExactNotifications() ?? false;
+      final launch = await _plugin.getNotificationAppLaunchDetails();
+      final response = launch?.notificationResponse;
+      if ((launch?.didNotificationLaunchApp ?? false) && response != null) {
+        _onResponse(response);
+      }
     } catch (e) {
       debugPrint('Notifications: plugin init failed: $e');
     }
@@ -113,8 +176,38 @@ class MobileNotificationScheduler implements NotificationScheduler {
     return false;
   }
 
+  void _onResponse(NotificationResponse response) {
+    onTap?.call(
+      NotificationTap(payload: response.payload, actionId: response.actionId),
+    );
+  }
+
+  @override
+  Future<bool?> canScheduleExactAlarms() async {
+    final android = _android;
+    if (android == null) return null;
+    try {
+      return _exactAllowed =
+          await android.canScheduleExactNotifications() ?? false;
+    } catch (e) {
+      debugPrint('Notifications: exact-alarm check failed: $e');
+      return null;
+    }
+  }
+
+  @override
+  Future<void> requestExactAlarms() async {
+    try {
+      await _android?.requestExactAlarmsPermission();
+    } catch (e) {
+      debugPrint('Notifications: exact-alarm request failed: $e');
+    }
+  }
+
   @override
   Future<void> schedule(List<ReminderRequest> requests) async {
+    // The user may have changed "Alarms & reminders" since the last time.
+    if (requests.isNotEmpty) await canScheduleExactAlarms();
     for (final r in requests) {
       final mode = _exactAllowed
           ? AndroidScheduleMode.exactAllowWhileIdle
@@ -150,9 +243,15 @@ class MobileNotificationScheduler implements NotificationScheduler {
     final f = r.firstFire;
     return _plugin.zonedSchedule(
       id: r.id,
-      scheduledDate:
-          tz.TZDateTime(tz.local, f.year, f.month, f.day, f.hour, f.minute),
-      notificationDetails: _details,
+      scheduledDate: tz.TZDateTime(
+        tz.local,
+        f.year,
+        f.month,
+        f.day,
+        f.hour,
+        f.minute,
+      ),
+      notificationDetails: _detailsFor(r),
       androidScheduleMode: mode,
       title: r.title,
       body: r.body,

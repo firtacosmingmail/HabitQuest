@@ -1,11 +1,17 @@
 /// Widget URIs (`perseveo://widget/toggle?habitId=`, `perseveo://quotes`,
 /// `perseveo://open`, `perseveo://calendar/work-split?date=`,
-/// `perseveo://projects/<id>`) → in-app behaviour.
+/// `perseveo://projects/<id>`, `perseveo://focus`,
+/// `perseveo://focus/start?block=&date=`) → in-app behaviour.
 library;
 
 import '../../core/router/app_routes.dart';
 import '../../core/utils/dates.dart';
 import 'widget_constants.dart';
+
+/// Host of the focus timer links: `perseveo://focus` opens `/focus`;
+/// `perseveo://focus/start?block=<timeBlockId>&date=<yyyy-MM-dd>` starts a
+/// session on that block session (docs/FOCUS.md).
+const kFocusLinkHost = 'focus';
 
 bool _isAppScheme(Uri uri) =>
     uri.scheme.isEmpty || uri.scheme == WidgetConstants.urlScheme;
@@ -62,6 +68,15 @@ String? widgetDeepLinkLocation(Uri uri) {
       final segments = uri.pathSegments.where((s) => s.isNotEmpty).toList();
       if (segments.isEmpty) return AppRoutes.projects;
       return AppRoutes.projectDetails(Uri.encodeComponent(segments.first));
+    case kFocusLinkHost:
+      final block = uri.queryParameters[AppRoutes.focusBlockParam];
+      if (uri.path != '/start' || block == null || block.isEmpty) {
+        return AppRoutes.focus;
+      }
+      final date = parseWidgetDate(
+        uri.queryParameters[AppRoutes.focusDateParam],
+      );
+      return AppRoutes.focusStart(block, date == null ? null : dateKey(date));
   }
   return null;
 }
