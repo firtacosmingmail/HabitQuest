@@ -104,6 +104,8 @@ class NotificationTapHub {
   void add(NotificationTap tap) {
     final listener = _listener;
     if (listener == null) {
+      // Bounded: with the focus timer off nobody listens.
+      if (_pending.length >= 4) _pending.removeAt(0);
       _pending.add(tap);
     } else {
       listener(tap);
