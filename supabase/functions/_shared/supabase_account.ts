@@ -117,8 +117,9 @@ function serviceClient(env: Env): SupabaseClient {
   });
 }
 
-/** Tables to empty, children first. */
-const USER_TABLES: { table: string; column: string }[] = [
+/** Tables to empty, children first (focus_sessions and session_marks before time_blocks). */
+export const USER_TABLES: { table: string; column: string }[] = [
+  { table: "focus_sessions", column: "user_id" },
   { table: "session_marks", column: "user_id" },
   { table: "plan_tasks", column: "user_id" },
   { table: "consistent_actions", column: "user_id" },

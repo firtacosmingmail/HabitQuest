@@ -103,6 +103,27 @@ export interface SessionMark {
   deletedAt: string | null;
 }
 
+export type FocusOutcome = "finished" | "abandoned";
+
+/**
+ * A focus timer session run on a time block. Running while `endedAt` is null
+ * (paused when `pausedAt` is set); ended sessions carry an `outcome`.
+ */
+export interface FocusSession {
+  id: string;
+  timeBlockId: string;
+  date: string;
+  startedAt: string;
+  plannedEnd: string;
+  pausedAt: string | null;
+  pausedSeconds: number;
+  endedAt: string | null;
+  outcome: FocusOutcome | null;
+  createdAt: string;
+  updatedAt: string;
+  deletedAt: string | null;
+}
+
 export interface GameState {
   state: JsonObject;
   updatedAt: string;

@@ -50,6 +50,24 @@ abstract final class AppRoutes {
       '$calendar?$calendarViewParam=$calendarViewWorkSplit'
       '${date == null ? '' : '&$calendarDateParam=$date'}';
 
+  /// The focus timer (docs/FOCUS.md): the running or paused session.
+  static const focus = '/focus';
+
+  /// Starts a focus session on a block session, then shows [focus].
+  static const focusStartPath = '/focus/start';
+
+  /// Query parameters of [focusStartPath]: the time block id and the day
+  /// (`yyyy-MM-dd`, today when missing).
+  static const focusBlockParam = 'block';
+  static const focusDateParam = 'date';
+
+  /// `/focus/start?block=<timeBlockId>&date=<yyyy-MM-dd>`.
+  static String focusStart(String timeBlockId, [String? date]) =>
+      Uri(path: focusStartPath, queryParameters: {
+        focusBlockParam: timeBlockId,
+        focusDateParam: ?date,
+      }).toString();
+
   static String habitDetails(String id) => '/habits/$id';
   static String editHabit(String id) => '/habits/$id/edit';
 

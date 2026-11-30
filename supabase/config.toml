@@ -516,3 +516,6 @@ verify_jwt = false
 
 [functions.session-marks]
 verify_jwt = false
+
+[functions.focus-sessions]
+verify_jwt = false

@@ -2,7 +2,7 @@
  * Supabase client creation, caller authentication and the SQL-backed stores.
  *
  * The Projects stores (projects, goals, time blocks, plan tasks, consistent
- * actions, session marks) use the same SQL-backed LWW store as habits and check-ins.
+ * actions, session marks, focus sessions) use the same SQL-backed LWW store as habits and check-ins.
  *
  * Data access always goes through a client created with the anon key plus
  * the caller's JWT, so row-level security applies. The service role key is
@@ -16,6 +16,8 @@ import { ApiError, mapDbError, parentNotFound, unauthorized } from "./errors.ts"
 import {
   type ConsistentActionRow,
   consistentActionToRow,
+  type FocusSessionRow,
+  focusSessionToRow,
   type GoalRow,
   goalToRow,
   type PlanTaskRow,
@@ -23,6 +25,7 @@ import {
   type ProjectRow,
   projectToRow,
   rowToConsistentAction,
+  rowToFocusSession,
   rowToGoal,
   rowToPlanTask,
   rowToProject,
@@ -50,6 +53,7 @@ import type {
   BatchResult,
   CheckIn,
   ConsistentAction,
+  FocusSession,
   GameState,
   Goal,
   Habit,
@@ -348,6 +352,20 @@ export function sessionMarkStore(client: SupabaseClient): ResourceStore<SessionM
       return { p_time_block_id: k.timeBlockId, p_date: k.date };
     },
     foreignKey: pushParentFirst("session mark", "time block"),
+  });
+}
+
+export function focusSessionStore(client: SupabaseClient): ResourceStore<FocusSession> {
+  return new SqlResourceStore<FocusSession, FocusSessionRow>(client, {
+    table: "focus_sessions",
+    toRow: focusSessionToRow,
+    fromRow: rowToFocusSession,
+    pull: "pull_focus_sessions",
+    upsert: "upsert_focus_session",
+    upsertMany: "upsert_focus_sessions",
+    softDelete: "soft_delete_focus_session",
+    pullArgs: (q) => ({ p_since: q.since, p_time_block_id: q.parentId }),
+    foreignKey: pushParentFirst("focus session", "time block"),
   });
 }
 

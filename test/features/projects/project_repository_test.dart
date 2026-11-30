@@ -80,6 +80,7 @@ void main() {
         ProjectEntityKind.timeBlock: 'project_time_blocks',
         ProjectEntityKind.consistentAction: 'project_consistent_actions',
         ProjectEntityKind.sessionMark: 'project_session_marks',
+        ProjectEntityKind.focusSession: 'focus_sessions',
       });
     });
 

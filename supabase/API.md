@@ -11,7 +11,8 @@ Base URL: `{SUPABASE_URL}/functions/v1/<name>`
 
 - Every request sends the header `apikey: <anon key>`.
 - Data endpoints (`habits`, `check-ins`, `game-state`, `projects`, `goals`,
-  `time-blocks`, `plan-tasks`, `consistent-actions`, `session-marks`, `quotes`,
+  `time-blocks`, `plan-tasks`, `consistent-actions`, `session-marks`,
+  `focus-sessions`, `quotes`,
   `quote-loves`,
   `admin-quotes`, `admin-stats`)
   and `auth-logout` also
@@ -299,7 +300,7 @@ signs in again with the new password right after the `204`.
 
 Body: `{ "confirm": "DELETE" }` (exactly; anything else → `400 invalid_input`).
 
-- `204`: the caller's `session_marks`, `plan_tasks`, `consistent_actions`,
+- `204`: the caller's `focus_sessions`, `session_marks`, `plan_tasks`, `consistent_actions`,
   `time_blocks`, `goals`, `projects`, `check_ins`, `habits`, `game_state` and
   `profiles`
   rows are deleted (with their JWT, RLS, children first), then the auth user with
@@ -313,20 +314,22 @@ Body: `{ "confirm": "DELETE" }` (exactly; anything else → `400 invalid_input`)
 ## Projects
 
 The Projects feature (`docs/PROJECTS.md` is the data contract: field
-meanings, recurrence and overlap rules). Six functions, one per entity,
+meanings, recurrence and overlap rules). Seven functions, one per entity,
 with **exactly the semantics of `habits` / `check-ins`**: same routes, LWW,
 tombstones, batch, delta pull and cursor, CORS, error shape and `401
 unauthorized` contract (JWT checked in code with `auth.getUser`). Tables:
 `projects`, `goals`, `time_blocks`, `plan_tasks`, `consistent_actions`,
-`session_marks` (`migrations/20261114120000_projects.sql`, reworked by
-`migrations/20261127120000_goals_time_blocks.sql`), RLS per `auth.uid()`, LWW
+`session_marks`, `focus_sessions` (`migrations/20261114120000_projects.sql`,
+reworked by `migrations/20261127120000_goals_time_blocks.sql`;
+`focus_sessions` from `migrations/20261201120000_focus_sessions.sql`), RLS per `auth.uid()`, LWW
 SQL functions `upsert_<entity>`, `upsert_<entities>`, `soft_delete_<entity>`,
 `pull_<entities>` (SECURITY INVOKER).
 
 ```
 Project ─┬─ Goal ─┬─ PlanTask
          │        └─ ConsistentAction   (text items)
-         └─ TimeBlock ── SessionMark    (recurring blocks of time)
+         └─ TimeBlock ─┬─ SessionMark   (recurring blocks of time)
+                       └─ FocusSession  (focus timer runs)
 ```
 
 | Function | Resource | Id | List filter |
@@ -337,6 +340,7 @@ Project ─┬─ Goal ─┬─ PlanTask
 | `plan-tasks` | PlanTask | UUID | `?goalId=<uuid>` |
 | `consistent-actions` | ConsistentAction | UUID | `?goalId=<uuid>` |
 | `session-marks` | SessionMark | `<timeBlockId>\|<yyyy-MM-dd>` | `?timeBlockId=<uuid>` |
+| `focus-sessions` | FocusSession | UUID | `?timeBlockId=<uuid>` |
 
 **Rework of 2026-11-27 (breaking).** `targets` was renamed `goals` (the
 function `/targets` is **removed**: old app builds calling it get `404`);
@@ -380,7 +384,8 @@ Routes, for each function `<f>` (see [Function `habits`](#function-habits)):
   a message such as "The project of this time block does not exist on the
   server; push the project first" (a batch is one transaction: nothing is
   written). Push projects → goals and time blocks → plan tasks, consistent
-  actions and session marks.
+  actions, session marks and focus sessions. A focus session needs its time
+  block.
 - The server does **not** cascade soft deletes: the app tombstones the
   children itself (`docs/PROJECTS.md`) and pushes every tombstone. Hard
   deletes (account deletion only) cascade through the foreign keys.
@@ -480,6 +485,40 @@ Routes, for each function `<f>` (see [Function `habits`](#function-habits)):
   `DELETE` tombstones the mark (`deletedAt`), like check-ins.
 - The server does not check that `date` is a session day of the time block
   or not in the future (app rules).
+
+### FocusSession (`focus-sessions`)
+
+One run of the focus timer on a time block. Routes as above
+(`/focus-sessions`, `/focus-sessions/<uuid>`, `/focus-sessions/batch`), list
+filter `?timeBlockId=<uuid>`. Table `focus_sessions` (primary key
+`(user_id, id)`, foreign key `(user_id, time_block_id)` → `time_blocks`,
+on delete cascade).
+
+```json
+{ "id": "f0c5…", "timeBlockId": "5f3c…", "date": "2026-12-01",
+  "startedAt": "2026-12-01T10:00:00.000Z", "plannedEnd": "2026-12-01T10:50:00.000Z",
+  "pausedAt": null, "pausedSeconds": 0, "endedAt": null, "outcome": null,
+  "createdAt": "…Z", "updatedAt": "…Z", "deletedAt": null }
+```
+
+- `timeBlockId`: UUID, required (`409 parent_not_found` if the time block is
+  not on the server). `date`: `yyyy-MM-dd`, required (the session day).
+- `startedAt`, `plannedEnd`: timestamps, required; `plannedEnd` strictly
+  after `startedAt`.
+- `pausedAt`: timestamp or `null` (default when missing); set while the
+  session is paused. Only a running session can be paused (`endedAt` must be
+  `null`) and not before `startedAt`.
+- `pausedSeconds`: integer `>= 0` (32-bit), default `0`: total paused time
+  so far.
+- `endedAt`: timestamp or `null` (default; `null` = running), not before
+  `startedAt` (it may be after `plannedEnd`).
+- `outcome`: `"finished"` | `"abandoned"` | `null` (default). It is set
+  **exactly** when `endedAt` is set.
+- Any violation → `400 invalid_input` (the table has the same checks).
+- Pause, resume, finish and abandon are plain writes of the whole session with
+  a newer `updatedAt` (LWW); `DELETE` tombstones it.
+- One active session per account is enforced by the app, not the server (two
+  devices may sync two active sessions; the client shows the newest).
 
 ## Quotes
 

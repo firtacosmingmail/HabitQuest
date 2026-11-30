@@ -3,6 +3,8 @@ import { sessionMarkId } from "./projects_validation.ts";
 import type {
   BlockRecurrence,
   ConsistentAction,
+  FocusOutcome,
+  FocusSession,
   Goal,
   GoalStatus,
   PlanTask,
@@ -77,6 +79,21 @@ export interface SessionMarkRow extends Server {
   time_block_id: string;
   date: string;
   attended: boolean;
+  updated_at: string;
+  deleted_at: string | null;
+}
+
+export interface FocusSessionRow extends Server {
+  id: string;
+  time_block_id: string;
+  date: string;
+  started_at: string;
+  planned_end: string;
+  paused_at: string | null;
+  paused_seconds: number;
+  ended_at: string | null;
+  outcome: string | null;
+  created_at: string;
   updated_at: string;
   deleted_at: string | null;
 }
@@ -235,6 +252,40 @@ export function rowToSessionMark(r: SessionMarkRow): SessionMark {
     timeBlockId: r.time_block_id,
     date,
     attended: r.attended,
+    updatedAt: toIsoMillis(r.updated_at),
+    deletedAt: tsOrNull(r.deleted_at),
+  };
+}
+
+export function focusSessionToRow(f: FocusSession): FocusSessionRow {
+  return {
+    id: f.id,
+    time_block_id: f.timeBlockId,
+    date: f.date,
+    started_at: f.startedAt,
+    planned_end: f.plannedEnd,
+    paused_at: f.pausedAt,
+    paused_seconds: f.pausedSeconds,
+    ended_at: f.endedAt,
+    outcome: f.outcome,
+    created_at: f.createdAt,
+    updated_at: f.updatedAt,
+    deleted_at: f.deletedAt,
+  };
+}
+
+export function rowToFocusSession(r: FocusSessionRow): FocusSession {
+  return {
+    id: r.id,
+    timeBlockId: r.time_block_id,
+    date: day(r.date),
+    startedAt: toIsoMillis(r.started_at),
+    plannedEnd: toIsoMillis(r.planned_end),
+    pausedAt: tsOrNull(r.paused_at),
+    pausedSeconds: Number(r.paused_seconds ?? 0),
+    endedAt: tsOrNull(r.ended_at),
+    outcome: (r.outcome ?? null) as FocusOutcome | null,
+    createdAt: toIsoMillis(r.created_at),
     updatedAt: toIsoMillis(r.updated_at),
     deletedAt: tsOrNull(r.deleted_at),
   };

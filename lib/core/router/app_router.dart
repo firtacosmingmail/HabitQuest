@@ -7,6 +7,7 @@ import '../../features/auth/auth_providers.dart';
 import '../../features/auth/login_screen.dart';
 import '../../features/auth/splash_screen.dart';
 import '../../features/calendar/calendar_screen.dart';
+import '../../features/focus/ui/focus_screen.dart';
 import '../../features/habit_details/habit_details_screen.dart';
 import '../../features/habits/habit_form_screen.dart';
 import '../../features/habits/habits_screen.dart';
@@ -144,6 +145,25 @@ GoRouter createRouter({
         redirect: (_, state) => authState?.call() is SignedIn
             ? authCallbackWhileSignedIn(state.uri)
             : loginWithCallback(state.uri),
+      ),
+      // The focus timer, full screen above the tabs (docs/FOCUS.md). Behind
+      // FeatureFlags.focusTimer: the screen shows a placeholder when off.
+      GoRoute(
+        path: AppRoutes.focus,
+        builder: (_, _) => const FocusScreen(),
+        routes: [
+          GoRoute(
+            path: 'start',
+            builder: (_, state) {
+              final q = state.uri.queryParameters;
+              return FocusScreen(
+                key: ValueKey('focus-start-${state.uri.query}'),
+                startBlockId: q[AppRoutes.focusBlockParam],
+                startDate: parseWidgetDate(q[AppRoutes.focusDateParam]),
+              );
+            },
+          ),
+        ],
       ),
       StatefulShellRoute.indexedStack(
         builder: (context, state, shell) => AppShell(navigationShell: shell),

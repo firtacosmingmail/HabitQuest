@@ -251,6 +251,21 @@ const action = {
   updatedAt: ts("01"),
   deletedAt: null,
 };
+const FS = crypto.randomUUID();
+const focus = {
+  id: FS,
+  timeBlockId: B,
+  date: "2026-11-16",
+  startedAt: "2026-11-16T10:00:00.000Z",
+  plannedEnd: "2026-11-16T10:50:00.000Z",
+  pausedAt: null,
+  pausedSeconds: 0,
+  endedAt: null,
+  outcome: null,
+  createdAt: ts("16"),
+  updatedAt: ts("16"),
+  deletedAt: null,
+};
 const markId = `${B}|2026-11-16`;
 const mark = {
   timeBlockId: B,
@@ -395,6 +410,66 @@ r = await call("DELETE", `session-marks/${encodeURIComponent(markId)}?updatedAt=
 check("DELETE session mark → tombstone", r.status === 200 && r.body.item.deletedAt === ts("04"), r);
 r = await call("GET", `session-marks?timeBlockId=${B}`, { token: t });
 check("session-marks timeBlockId filter", r.status === 200 && r.body.items.length === 1, r);
+r = await call("PUT", `focus-sessions/${FS}`, { token: t, body: { ...focus, timeBlockId: G } });
+check(
+  "focus session of an unknown time block → 409",
+  r.status === 409 && String(r.body?.error?.message).includes("time block"),
+  r,
+);
+r = await call("PUT", `focus-sessions/${FS}`, { token: t, body: focus });
+check(
+  "PUT focus session echoes contract JSON",
+  r.status === 200 && r.body.applied && JSON.stringify(r.body.item) === JSON.stringify(focus),
+  r,
+);
+r = await call("PUT", `focus-sessions/${FS}`, {
+  token: t,
+  body: { ...focus, pausedAt: "2026-11-16T10:20:00.000Z", updatedAt: ts("17") },
+});
+check(
+  "pause focus session",
+  r.status === 200 && r.body.item.pausedAt === "2026-11-16T10:20:00.000Z",
+  r,
+);
+r = await call("POST", "focus-sessions/batch", {
+  token: t,
+  body: {
+    items: [{
+      ...focus,
+      pausedSeconds: 120,
+      endedAt: "2026-11-16T10:52:00.000Z",
+      outcome: "finished",
+      updatedAt: ts("18"),
+    }],
+  },
+});
+check(
+  "finish focus session via batch (LWW)",
+  r.status === 200 && r.body.results[0].id === FS &&
+    r.body.results[0].item.outcome === "finished" &&
+    r.body.results[0].item.pausedAt === null && r.body.results[0].item.pausedSeconds === 120,
+  r,
+);
+r = await call("PUT", `focus-sessions/${FS}`, { token: t, body: focus });
+check("older focus session write → applied false", r.body.applied === false, r);
+r = await call("PUT", `focus-sessions/${crypto.randomUUID()}`, {
+  token: t,
+  body: { ...focus, id: undefined, outcome: "finished" },
+});
+check("focus session outcome without endedAt → 400", r.status === 400, r);
+r = await call("PUT", `focus-sessions/${crypto.randomUUID()}`, {
+  token: t,
+  body: { ...focus, id: undefined, plannedEnd: focus.startedAt },
+});
+check("focus session plannedEnd not after startedAt → 400", r.status === 400, r);
+r = await call("GET", `focus-sessions?timeBlockId=${B}`, { token: t });
+check("focus-sessions timeBlockId filter", r.status === 200 && r.body.items.length === 1, r);
+r = await call("DELETE", `focus-sessions/${FS}?updatedAt=${ts("19")}`, { token: t });
+check(
+  "DELETE focus session → tombstone",
+  r.status === 200 && r.body.item.deletedAt === ts("19"),
+  r,
+);
 r = await call("GET", `goals?projectId=${P}`, { token: t });
 check("goals projectId filter", r.status === 200 && r.body.items.length === 1, r);
 r = await call("GET", `time-blocks?projectId=${P}`, { token: t });
@@ -441,6 +516,7 @@ for (
     "plan-tasks",
     "consistent-actions",
     "session-marks",
+    "focus-sessions",
   ]
 ) {
   r = await call("GET", f, { token: t2 });
@@ -467,7 +543,8 @@ await call("PUT", `goals/${G}`, { token: t3, body: goal });
 await call("PUT", `plan-tasks/${K}`, { token: t3, body: task });
 await call("PUT", `consistent-actions/${A}`, { token: t3, body: action });
 await call("PUT", `time-blocks/${B}`, { token: t3, body: block });
-r = await call("PUT", `session-marks/${encodeURIComponent(markId)}`, { token: t3, body: mark });
+await call("PUT", `session-marks/${encodeURIComponent(markId)}`, { token: t3, body: mark });
+r = await call("PUT", `focus-sessions/${FS}`, { token: t3, body: focus });
 check("user 3 has a full project tree", r.status === 200 && r.body.applied, r);
 r = await call("POST", "account-delete", { token: t3, body: { confirm: "DELETE" } });
 check("account-delete with Projects rows → 204", r.status === 204, r);

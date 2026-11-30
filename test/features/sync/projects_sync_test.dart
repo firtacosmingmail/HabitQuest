@@ -1,4 +1,8 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:habit_quest/features/focus/domain/focus_events.dart';
+import 'package:habit_quest/features/focus/domain/focus_service.dart';
+import 'package:habit_quest/features/focus/models/focus_session.dart';
+import 'package:habit_quest/features/notifications/scheduler/fake_notification_scheduler.dart';
 import 'package:habit_quest/data/remote/api_exception.dart';
 import 'package:habit_quest/data/remote/fake_habit_quest_api.dart';
 import 'package:habit_quest/data/remote/remote_models.dart';
@@ -151,8 +155,59 @@ void main() {
         {for (final e in b.remoteProjectEvents) (e.kind, e.type)},
         {
           for (final k in ProjectEntityKind.values)
-            (k, ProjectChangeType.created),
+            if (k != ProjectEntityKind.focusSession)
+              (k, ProjectChangeType.created),
         },
+      );
+    });
+
+    test('focus sessions push after their time block and reach a second '
+        'device, announced on remoteChanges and FocusService.events', () async {
+      final a = device('A');
+      final s = await seed(a, attend: false);
+      final focusA = FocusService(
+        projects: a.projects,
+        scheduler: FakeNotificationScheduler(),
+        now: clock.call,
+      );
+      final started = await focusA.start(timeBlockId: s.block.id, date: today);
+      await a.sync();
+      expect(projectPosts().last, 'POST focus-sessions/batch');
+      expect(
+        server
+            .projectRecords(ProjectResource.focusSessions)[started.id]!
+            .json['timeBlockId'],
+        s.block.id,
+      );
+
+      final b = device('B');
+      final focusB = FocusService(
+        projects: b.projects,
+        scheduler: FakeNotificationScheduler(),
+        now: clock.call,
+      );
+      await focusB.init();
+      final events = <FocusEvent>[];
+      focusB.events.listen(events.add);
+      await b.sync();
+      await pumpEventQueue();
+      expect(focusB.active, started);
+      expect(
+        b.remoteProjectEvents.map((e) => e.kind),
+        contains(ProjectEntityKind.focusSession),
+      );
+      expect(events.single.type, FocusEventType.synced);
+      expect(b.queue.isEmpty, isTrue);
+
+      // Abandoned on A: B no longer has an active session.
+      clock.advance();
+      await focusA.abandon();
+      await a.sync();
+      await b.sync();
+      expect(focusB.active, isNull);
+      expect(
+        b.projects.repository.getFocusSessionRecord(started.id)!.outcome,
+        FocusOutcome.abandoned,
       );
     });
 

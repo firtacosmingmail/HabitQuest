@@ -12,6 +12,8 @@ import { invalidInput } from "./errors.ts";
 import type {
   BlockRecurrence,
   ConsistentAction,
+  FocusOutcome,
+  FocusSession,
   Goal,
   GoalStatus,
   JsonObject,
@@ -27,10 +29,12 @@ import {
   isReminderTime,
   isUuid,
   MAX_NAME_LENGTH,
+  timestampMillis,
   toIsoMillis,
 } from "./validation.ts";
 
 export const GOAL_STATUSES: readonly GoalStatus[] = ["notStarted", "inProgress", "done"];
+export const FOCUS_OUTCOMES: readonly FocusOutcome[] = ["finished", "abandoned"];
 /** Postgres `integer` range (plan task positions, consistent action sort orders). */
 export const MIN_POSITION = -2147483648;
 export const MAX_POSITION = 2147483647;
@@ -287,6 +291,56 @@ export function validateSessionMark(body: unknown, pathId?: string): SessionMark
     timeBlockId,
     date: d,
     attended: bool(b, "attended"),
+    updatedAt: timestamp(b, "updatedAt"),
+    deletedAt: optionalTimestamp(b, "deletedAt"),
+  };
+}
+
+/**
+ * Mirrors the checks of public.focus_sessions: plannedEnd after startedAt;
+ * endedAt (when set) not before startedAt; an outcome exactly when ended; a
+ * pause only on a running session, not before it started. "One active
+ * session per account" is an app rule (not checked here).
+ */
+export function validateFocusSession(body: unknown, pathId?: string): FocusSession {
+  const b = requireObject(body, "FocusSession");
+  const startedAt = timestamp(b, "startedAt");
+  const plannedEnd = timestamp(b, "plannedEnd");
+  const pausedAt = optionalTimestamp(b, "pausedAt");
+  const endedAt = optionalTimestamp(b, "endedAt");
+  const outcome = b.outcome ?? null;
+  if (outcome !== null && !FOCUS_OUTCOMES.includes(outcome as FocusOutcome)) {
+    throw invalidInput(`outcome must be one of ${FOCUS_OUTCOMES.join(", ")} or null`);
+  }
+  const pausedSeconds = int32(b, "pausedSeconds", 0);
+  if (pausedSeconds < 0) throw invalidInput("pausedSeconds must not be negative");
+  const ms = timestampMillis;
+  if (ms(plannedEnd) <= ms(startedAt)) {
+    throw invalidInput("plannedEnd must be after startedAt");
+  }
+  if (endedAt !== null && ms(endedAt) < ms(startedAt)) {
+    throw invalidInput("endedAt must not be before startedAt");
+  }
+  if ((outcome === null) !== (endedAt === null)) {
+    throw invalidInput("outcome must be set exactly when endedAt is set");
+  }
+  if (pausedAt !== null) {
+    if (ms(pausedAt) < ms(startedAt)) {
+      throw invalidInput("pausedAt must not be before startedAt");
+    }
+    if (endedAt !== null) throw invalidInput("pausedAt must be null once the session ended");
+  }
+  return {
+    id: resolveUuid(b, pathId),
+    timeBlockId: uuidField(b, "timeBlockId"),
+    date: date(b, "date"),
+    startedAt,
+    plannedEnd,
+    pausedAt,
+    pausedSeconds,
+    endedAt,
+    outcome: outcome as FocusOutcome | null,
+    createdAt: timestamp(b, "createdAt"),
     updatedAt: timestamp(b, "updatedAt"),
     deletedAt: optionalTimestamp(b, "deletedAt"),
   };

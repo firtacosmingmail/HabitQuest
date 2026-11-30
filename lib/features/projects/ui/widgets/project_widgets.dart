@@ -6,10 +6,14 @@ library;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 
+import '../../../../core/router/app_routes.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_theme.dart';
+import '../../../../core/utils/dates.dart';
+import '../../../focus/focus_providers.dart';
 import '../../../habits/widgets/check_in_button.dart';
 import '../../domain/overlap.dart';
 import '../../models/session.dart';
@@ -187,12 +191,16 @@ class SessionTile extends ConsumerWidget {
   final Color color;
   final bool canAttend;
 
+  /// Shows a 'Start focus' button (today's sessions, focus timer flag on).
+  final bool showFocus;
+
   const SessionTile({
     super.key,
     required this.session,
     required this.title,
     required this.color,
     required this.canAttend,
+    this.showFocus = false,
   });
 
   @override
@@ -224,6 +232,7 @@ class SessionTile extends ConsumerWidget {
                       color: theme.colorScheme.onSurfaceVariant,
                     ),
                   ),
+                  if (showFocus) _StartFocusButton(session: s),
                 ],
               ),
             ),
@@ -542,6 +551,40 @@ class NoteText extends StatelessWidget {
         style: theme.textTheme.bodyMedium?.copyWith(
           color: theme.colorScheme.onSurfaceVariant,
         ),
+      ),
+    );
+  }
+}
+
+/// 'Start focus' on a session: opens `/focus/start` for it, or `/focus`
+/// when this session's timer is already running.
+class _StartFocusButton extends ConsumerWidget {
+  final Session session;
+
+  const _StartFocusButton({required this.session});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final active = ref.watch(activeFocusSessionProvider).value;
+    final s = session;
+    final running = active != null &&
+        active.timeBlockId == s.timeBlockId &&
+        active.date == s.date;
+    return Padding(
+      padding: const EdgeInsets.only(top: 4),
+      child: TextButton.icon(
+        key: ValueKey('start-focus-${s.key}'),
+        style: TextButton.styleFrom(
+          visualDensity: VisualDensity.compact,
+          padding: const EdgeInsets.symmetric(horizontal: 8),
+        ),
+        onPressed: () => context.push(
+          running
+              ? AppRoutes.focus
+              : AppRoutes.focusStart(s.timeBlockId, dateKey(s.date)),
+        ),
+        icon: Icon(running ? Icons.timer_rounded : Icons.timer_outlined),
+        label: Text(running ? 'Focus running' : 'Start focus'),
       ),
     );
   }
