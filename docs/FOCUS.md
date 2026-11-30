@@ -32,7 +32,7 @@ derived from the fields and a clock.
 |---|---|---|
 | `id` | UUID | |
 | `timeBlockId` | UUID | The time block (parent, like session marks). |
-| `date` | `yyyy-MM-dd` | The session's day (today, or a past day for the missed path). |
+| `date` | `yyyy-MM-dd` | The session's day (today, or a past day for the missed path). For a moved session, its ORIGINAL day (`Session.originalDate`, docs/PROJECTS.md "SessionOverride"). |
 | `startedAt` | UTC timestamp | |
 | `plannedEnd` | UTC timestamp | When it ends **if it keeps running**. A resume pushes it back by the pause. |
 | `pausedAt` | UTC timestamp or `null` | Set while paused. |
