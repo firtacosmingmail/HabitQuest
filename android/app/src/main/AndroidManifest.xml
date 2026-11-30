@@ -100,6 +100,30 @@
                 android:name="android.appwidget.provider"
                 android:resource="@xml/daily_quote_widget_info"/>
         </receiver>
+        <!-- Work split widget (docs/WIDGETS.md › Work split widget): Today /
+             Week / Month, chosen per widget in WorkSplitConfigActivity. -->
+        <receiver
+            android:name=".widgets.WorkSplitWidgetReceiver"
+            android:exported="true"
+            android:label="@string/widget_worksplit_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE"/>
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/work_split_widget_info"/>
+        </receiver>
+        <activity
+            android:name=".widgets.WorkSplitConfigActivity"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            android:taskAffinity=""
+            android:label="@string/widget_worksplit_config_title"
+            android:theme="@style/WorkSplitConfigTheme">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_CONFIGURE"/>
+            </intent-filter>
+        </activity>
         <!-- Midnight roll-over of the widgets (HomeWidgetScheduler alarms,
              re-armed after reboot / app update). Uses RECEIVE_BOOT_COMPLETED
              and SCHEDULE_EXACT_ALARM declared above. -->

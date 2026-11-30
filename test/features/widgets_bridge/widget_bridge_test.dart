@@ -331,5 +331,33 @@ void main() {
       expect(storedWorkSplit()!.today, '2026-10-19');
       expect(storedWorkSplit()!.weekStart, '2026-10-19');
     });
+
+    test('written when only the bridge is listened to (as the bootstrap '
+        'does): the projects stream is not paused', () async {
+      final c = container();
+      // No screen watches the projects (or habits) providers here, like
+      // the app on the Habits tab. The bridge's own ref.listen must be
+      // active, which needs the bridge provider itself to be listened to.
+      final sub = c.listen(widgetBridgeProvider, (_, _) {});
+      addTearDown(sub.close);
+      final bridge = sub.read()!;
+      await settle();
+      await bridge.start();
+      await settle();
+      final service = c.read(projectServiceProvider);
+      final p = await service.createProject(name: 'Book');
+      await service.createTimeBlock(
+        projectId: p.id,
+        label: 'Draft',
+        startTime: const ClockTime(9, 0),
+        endTime: const ClockTime(10, 0),
+        recurrence: WeeklyRecurrence({DateTime.saturday}),
+      );
+      await settle();
+      final s = storedWorkSplit();
+      expect(s, isNotNull);
+      expect(s!.state, WorkSplitState.ok);
+      expect(s.days['2026-10-17']!.sessions.single.label, 'Draft');
+    });
   });
 }
