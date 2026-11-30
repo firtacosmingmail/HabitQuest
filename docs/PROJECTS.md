@@ -441,7 +441,9 @@ project, the label and the times, e.g.
 The UI can build its own copy from `clashes` (`project?.name`,
 `block.label`, `describeRecurrence(block.recurrence)`,
 `block.startTime`–`block.endTime`, `firstDate`). For live form validation
-call `ProjectService.clashesFor(block)`.
+call `ProjectService.clashesFor(block)`. Since every clash blocks the save
+(same project or another one), the time block form shows any live clash in
+red ("Time clash") and disables Save; there is no warn-only case.
 
 ## ProjectService
 

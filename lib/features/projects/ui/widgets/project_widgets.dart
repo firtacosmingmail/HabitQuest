@@ -318,7 +318,9 @@ class OverlapMessageCard extends StatelessWidget {
 }
 
 /// Live clash preview for the time block form: every clash with its project,
-/// project, times and first date.
+/// label, times and first date. Red, like [OverlapMessageCard]: saving a
+/// clashing block is refused whatever the project (docs/PROJECTS.md
+/// "Overlap rule"), so the form disables Save while this shows.
 class ClashList extends StatelessWidget {
   final List<TimeBlockClash> clashes;
 
@@ -332,7 +334,7 @@ class ClashList extends StatelessWidget {
       key: const ValueKey('live-clashes'),
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
-        color: AppColors.flame.withValues(alpha: 0.14),
+        color: scheme.errorContainer,
         borderRadius: BorderRadius.circular(AppTheme.radiusSmall),
       ),
       child: Column(
@@ -340,12 +342,14 @@ class ClashList extends StatelessWidget {
         children: [
           Row(
             children: [
-              const Icon(Icons.warning_amber_rounded, color: AppColors.flame),
+              Icon(Icons.event_busy_rounded, color: scheme.onErrorContainer),
               const SizedBox(width: 8),
               Expanded(
                 child: Text(
-                  'Overlaps ${clashes.length == 1 ? 'another time block' : '${clashes.length} time blocks'}',
+                  'Time clash: overlaps '
+                  '${clashes.length == 1 ? 'another time block' : '${clashes.length} time blocks'}',
                   style: theme.textTheme.titleSmall?.copyWith(
+                    color: scheme.onErrorContainer,
                     fontWeight: FontWeight.w800,
                   ),
                 ),
@@ -363,7 +367,7 @@ class ClashList extends StatelessWidget {
                 '${c.block.startTime}–${c.block.endTime}, '
                 'first on ${shortDate(c.firstDate)}',
                 style: theme.textTheme.bodyMedium?.copyWith(
-                  color: scheme.onSurface,
+                  color: scheme.onErrorContainer,
                 ),
               ),
             ),
