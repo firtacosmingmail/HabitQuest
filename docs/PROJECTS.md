@@ -122,6 +122,12 @@ Plan progress (`done / total`) is for display only.
 
 No time, no tick-off, no XP.
 
+**Being retired (Phase 4).** With `FeatureFlags.goalHabits` on, a goal's
+consistent actions become habits linked to the goal; see "Habits for a
+goal" below. The model, the Hive box, the sync kind, the server table and
+the `consistent-actions` function all stay for app versions from before
+Phase 4, and are retired in a later release.
+
 ### TimeBlock (of a project)
 
 | Field | Type | Notes |
@@ -472,6 +478,41 @@ Wired like habits (README "Sync"):
 * First sign-in claim records every `getAll*Records()` entry; an account
   switch and account deletion (`LocalDataWiper`) call
   `ProjectService.clearLocalData()`.
+
+## Habits for a goal (Phase 4, `FF_GOAL_HABITS`)
+
+A `Habit` has an optional `goalId` (the `Goal.id` it serves; `null` = not
+linked). It is a normal habit in every other way: `HabitService`, check-ins,
+streaks, XP and reminders are unchanged. Code: `lib/features/goal_habits/`.
+
+* **Data, whatever the flag says.** `Habit.goalId` is stored in the `habits`
+  box (`goalId` key, absent when `null`, so older data reads as unlinked)
+  and synced as `goalId` by the `habits` function (supabase/API.md). An
+  older app that edits a linked habit does not send `goalId` and the server
+  keeps the link (`20261130120000_habit_goal_link.sql`).
+* **Local migration** (`data/goal_habits_migration.dart`, run in `main.dart`
+  only when the flag is on, before the habit repository and sync queue
+  load): each live consistent action becomes a daily habit with the SAME id,
+  `name` = its text (cut to 200 characters), `goalId`, no reminder, emoji 🎯,
+  `startDate` = the day of the migration, the action's `createdAt` /
+  `updatedAt`; archived when its goal is done or deleted. Existing habits
+  with that id (also tombstones) are never touched. New habits are queued
+  for sync. Marker `goalHabitsVersion` in `projects_meta`; idempotent and
+  safe to re-run after a crash. The consistent actions themselves are left
+  as they are. Limitation: consistent actions that an OLDER app version adds
+  after the migration ran are not converted (they stay visible in that old
+  app).
+* **UI (flag on).** The goal editor and the new-goal wizard show "Habits for
+  this goal" instead of "Consistent actions"; both use the habit form
+  (`HabitFormScreen`, `/habits/new?goal=<id>`, or `HabitFormScreen.draft` in
+  the wizard, created with the goal at the end). The habit form has a "Goal"
+  picker, including "Not linked to a goal". The Habits tab groups each
+  section by goal, "Not linked to a goal" last, but only when at least one
+  habit is linked; habits are never hidden.
+* **A goal ends.** Deleting a goal (alone or with its project) or marking it
+  done archives its active habits (`GoalHabitsArchiver`, local events only;
+  started by `GoalHabitsBootstrap`). They are never deleted, and reopening
+  the goal does not unarchive them.
 
 ## Notifications and calendar (data side)
 
