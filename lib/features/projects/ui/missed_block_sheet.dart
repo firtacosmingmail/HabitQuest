@@ -257,6 +257,7 @@ Future<bool> offerMissedBlocks(BuildContext context, WidgetRef ref) async {
   // never completes; a run whose shell is gone must not block later ones.
   if (_offeringFrom?.mounted ?? false) return true;
   _offeringFrom = context;
+  final run = ++_offerRun;
   try {
     final focus = ref.read(focusServiceProvider);
     if (focus.active != null) return true;
@@ -286,8 +287,9 @@ Future<bool> offerMissedBlocks(BuildContext context, WidgetRef ref) async {
     }
     return true;
   } finally {
-    if (identical(_offeringFrom, context)) _offeringFrom = null;
+    if (_offerRun == run) _offeringFrom = null;
   }
 }
 
 BuildContext? _offeringFrom;
+int _offerRun = 0;

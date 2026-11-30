@@ -489,6 +489,69 @@ void main() {
       expect(visibleHours(tester), hours(6, 20));
     });
 
+    testWidgets('short blocks next to each other near midnight: side by '
+        'side, inside the grid, each one tappable', (tester) async {
+      // Wed 18 Nov: three 5-minute blocks back to back before midnight.
+      await pump(
+        tester,
+        seed: () => seededRepo(
+          extraBlocks: [
+            for (final (id, start, end) in [
+              ('s1', '23:40', '23:45'),
+              ('s2', '23:45', '23:50'),
+              ('s3', '23:50', '23:55'),
+            ])
+              weekly(
+                id,
+                label: id.toUpperCase(),
+                days: {3},
+                start: start,
+                end: end,
+                created: createdOn(2026, 11, 1),
+              ),
+          ],
+        ),
+      );
+      await openWorkSplit(tester);
+      final grid = tester.getRect(key('work-split-grid'));
+      final rects = [
+        for (final id in ['s1', 's2', 's3'])
+          tester.getRect(block(id, '2026-11-18')),
+      ];
+      for (final r in rects) {
+        expect(r.height, greaterThanOrEqualTo(kSessionBlockMinHeight - 0.5));
+        expect(r.bottom, lessThanOrEqualTo(grid.bottom + 0.5));
+      }
+      for (var i = 0; i < rects.length; i++) {
+        for (var j = i + 1; j < rects.length; j++) {
+          expect(
+            rects[i].intersect(rects[j]).isEmpty ||
+                rects[i].intersect(rects[j]).width <= 0 ||
+                rects[i].intersect(rects[j]).height <= 0,
+            isTrue,
+            reason: 'block ${i + 1} and ${j + 1} overlap',
+          );
+        }
+      }
+      // Each one opens its own sheet.
+      for (final id in ['s1', 's2', 's3']) {
+        await tester.tap(block(id, '2026-11-18'));
+        await tester.pumpAndSettle();
+        expect(
+          find.descendant(
+            of: key('session-sheet'),
+            matching: find.text(id.toUpperCase()),
+          ),
+          findsOneWidget,
+        );
+        await tester.tapAt(const Offset(10, 10));
+        await tester.pumpAndSettle();
+      }
+      // Other days and earlier blocks keep the full column width.
+      final filming = tester.getRect(block('a1', '2026-11-18'));
+      expect(filming.width, greaterThan(rects.first.width * 2));
+    });
+
     testWidgets('expand buttons reveal hours; Reset and week change collapse', (
       tester,
     ) async {
