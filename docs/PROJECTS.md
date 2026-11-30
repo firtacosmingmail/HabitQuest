@@ -152,6 +152,15 @@ id: `"<timeBlockId>|yyyy-MM-dd"`.
 Only dates on which the block has a session, and not in the future, can be
 marked (`ProjectService.setSessionAttended`).
 
+### FocusSession (focus timer)
+
+A focus timer run on one session, stored as timestamps (`timeBlockId`,
+`date`, `startedAt`, `plannedEnd`, `pausedAt`, `pausedSeconds`, `endedAt`,
+`outcome` and the LWW fields). Behind `FeatureFlags.focusTimer`. Written
+only by `FocusService`; finishing one that meets the attended rule calls
+`setSessionAttended`. Full contract, service API, routes and events:
+[docs/FOCUS.md](FOCUS.md).
+
 ## JSON shape (storage and sync contract)
 
 The local Hive JSON (`toJson()` / `fromJson()`) **is** the wire shape:
@@ -408,7 +417,7 @@ stays consistent").
 
 ## Storage
 
-`HiveProjectRepository`: six `Box<String>` boxes of JSON, no adapters.
+`HiveProjectRepository`: seven `Box<String>` boxes of JSON, no adapters.
 
 | Box | Key | Value |
 |---|---|---|
@@ -418,6 +427,7 @@ stays consistent").
 | `project_time_blocks` | `id` | `TimeBlock` |
 | `project_consistent_actions` | `id` | `ConsistentAction` |
 | `project_session_marks` | `timeBlockId\|yyyy-MM-dd` | `SessionMark` |
+| `focus_sessions` | `id` | `FocusSession` (docs/FOCUS.md) |
 | `projects_meta` | `schemaVersion` | `"2"` (local schema marker) |
 
 Tombstones are stored. Unreadable entries are skipped (logged). All
@@ -461,9 +471,9 @@ Wired like habits (README "Sync"):
 
 * `main.dart` opens `HiveProjectRepository.open(recorder: queue)`, so every
   local write is queued (ids; session marks by key `timeBlockId|yyyy-MM-dd`).
-* `SyncEngine` pushes the six kinds parent-first (`ProjectResource` order:
+* `SyncEngine` pushes the seven kinds parent-first (`ProjectResource` order:
   projects → goals, time blocks → plan tasks, consistent actions, session
-  marks) through the Projects Edge Functions (`HabitQuestApi.*ProjectRecord*`),
+  marks, focus sessions) through the Projects Edge Functions (`HabitQuestApi.*ProjectRecord*`),
   pulls each since its own cursor (`<function>Cursor:<userId>` in
   `sync_meta`), resolves LWW against `get*Record()` and applies the winners
   with `ProjectService.applyRemote(ProjectRecords(...))`, which announces
