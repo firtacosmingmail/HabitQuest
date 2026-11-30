@@ -1,7 +1,8 @@
 /**
  * Generic HTTP handler for the LWW resources (`habits`, `check-ins`, and the
  * Projects resources `projects`, `goals`, `time-blocks`, `plan-tasks`,
- * `consistent-actions`, `session-marks`, `focus-sessions`, `goal-profiles`). The
+ * `consistent-actions`, `session-marks`, `focus-sessions`, `session-overrides`,
+ * `goal-profiles`). The
  * storage is behind [ResourceStore] so the routing and validation can be
  * tested without a database (see tests/resource_test.ts).
  */
@@ -24,6 +25,7 @@ import {
   validatePlanTask,
   validateProject,
   validateSessionMark,
+  validateSessionOverride,
   validateTimeBlock,
 } from "./projects_validation.ts";
 import type {
@@ -37,6 +39,7 @@ import type {
   PlanTask,
   Project,
   SessionMark,
+  SessionOverride,
   TimeBlock,
   WriteResult,
 } from "./types.ts";
@@ -125,16 +128,28 @@ export const consistentActionsSpec: ResourceSpec<ConsistentAction> = {
   parseId: parseUuidId,
 };
 
+/** Normalises a `<timeBlockId>|<yyyy-MM-dd>` path id (400 when malformed). */
+const parseSessionKey = (id: string) => {
+  const k = parseSessionMarkId(id);
+  return `${k.timeBlockId}|${k.date}`;
+};
+
 /** Path id: `<timeBlockId>|<yyyy-MM-dd>` (send the `|` URL-encoded as `%7C`). */
 export const sessionMarksSpec: ResourceSpec<SessionMark> = {
   name: "session-marks",
   validate: validateSessionMark,
   parentFilter: "timeBlockId",
   parseParent: uuidParam("timeBlockId"),
-  parseId: (id) => {
-    const k = parseSessionMarkId(id);
-    return `${k.timeBlockId}|${k.date}`;
-  },
+  parseId: parseSessionKey,
+};
+
+/** Path id: `<timeBlockId>|<yyyy-MM-dd>` (the original session day), like session marks. */
+export const sessionOverridesSpec: ResourceSpec<SessionOverride> = {
+  name: "session-overrides",
+  validate: validateSessionOverride,
+  parentFilter: "timeBlockId",
+  parseParent: uuidParam("timeBlockId"),
+  parseId: parseSessionKey,
 };
 
 export const focusSessionsSpec: ResourceSpec<FocusSession> = {

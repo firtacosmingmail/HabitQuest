@@ -40,12 +40,15 @@ lib/features/projects/
     time_block.dart         TimeBlock, sealed BlockRecurrence (WeeklyRecurrence, MonthlyRecurrence)
     clock_time.dart         ClockTime (local wall-clock "HH:mm")
     session_mark.dart       SessionMark (the stored "attended" mark)
+    session_override.dart   SessionOverride, SessionOverrideKind (moved / shrunk / skipped session)
     session.dart            Session (computed occurrence, never stored)
     projects_data.dart      ProjectsData (immutable snapshot of visible records)
   domain/
     sessions.dart           sessionDates, hasSessionOn, expandSessions, sessionsInRange, compareSessions
     overlap.dart            timesOverlap, firstOverlapDate, firstCommonDay, findTimeBlockClashes,
-                            TimeBlockClash, TimeBlockOverlapException, describeRecurrence, ordinal
+                            TimeBlockClash, TimeBlockOverlapException, describeRecurrence, ordinal,
+                            findSessionClashes, SessionOverlapException (moves)
+    missed_block.dart       isMissedSession, recentMissedSessions, freeSlotsThisWeek, SessionSlot
     project_events.dart     ProjectChangeEvent, ProjectChangeType, SessionAttendanceEvent
     project_service.dart    ProjectService (every mutation + event streams)
   data/
@@ -53,6 +56,9 @@ lib/features/projects/
                             ProjectRecords, ProjectEntityKind
     hive_project_repository.dart HiveProjectRepository
     projects_storage_migration.dart migrateProjectsStorage, migrateHiveProjectsStorage (v1 → v2)
+    missed_block_prompt_store.dart MissedBlockPromptStore (sessions already offered on app open)
+  ui/
+    missed_block_sheet.dart MissedBlockSheet, showMissedBlockSheet, offerMissedBlocks
   projects_providers.dart   Riverpod providers
 ```
 
@@ -188,6 +194,77 @@ the label; unknown ids (a newer app's) are kept. Written only by
 `ProjectService.createPlanFromWizard`; read with `goalProfileOf(goalId)`.
 Not part of `ProjectsData` (no screen shows it yet; the later review will).
 
+### SessionOverride (the missed-block path)
+
+A change to ONE session, behind `FeatureFlags.missedBlock`. Identified like
+`SessionMark` by **`(timeBlockId, date)`** where `date` is the session's
+ORIGINAL day; local key and sync queue id `"<timeBlockId>|yyyy-MM-dd"`.
+One override per session: moving again, or letting a moved session go,
+replaces it (LWW).
+
+| Field | Type | Notes |
+|---|---|---|
+| `timeBlockId` | UUID | The time block. |
+| `date` | date `yyyy-MM-dd` | The session's original day (its identity). |
+| `kind` | `moved` \| `shrunk` \| `skipped` | What the user chose on the sheet. |
+| `newDate` | date or `null` | `moved` only: the day it now takes place. |
+| `startTime` / `endTime` | `HH:mm` or `null` | `moved` only; end after start, same day. |
+| `updatedAt` | UTC timestamp | LWW. |
+| `deletedAt` | UTC timestamp or `null` | Tombstone (`clearSessionOverride`). |
+
+Effect on sessions (`expandSessions` / `sessionsInRange`):
+
+* **moved**: the session no longer appears on its original day and appears
+  on `newDate` at `startTime`–`endTime`. It keeps its identity:
+  `Session.originalDate` (= `date`) and `Session.key` are unchanged, so its
+  attended mark, its focus sessions, its reminder key and the
+  `perseveo://focus/start` date all use the original day. `Session.date`,
+  `start` and `end` are where it now takes place; `Session.moved` is true.
+* **skipped**: the session disappears (no tile, no reminder, no XP).
+* **shrunk**: the session stays where it was; the user ran a 10-minute
+  focus session on it instead (so it is no longer "missed").
+* An override whose original day no longer has a session of the block (the
+  schedule changed since) is ignored. Overrides are hidden with their block.
+
+## Missed blocks (`FF_MISSED_BLOCK`)
+
+**The missed rule** (`isMissedSession`, pure, the clock is a parameter): a
+session is missed when its end (at its current place) is at or before
+`now`, it is not marked attended, and no `FocusSession` exists on it
+(`FocusService.hasFocusSession(timeBlockId, originalDate)`). Skipped
+sessions never qualify; shrunk ones have their focus session.
+
+**On app open** (`AppShell`: first frame and every resume),
+`offerMissedBlocks` shows the `MissedBlockSheet` one after another for each
+`recentMissedSessions` entry (sessions since the start of yesterday, of
+non-archived projects, oldest first) that was not offered yet on this
+device (`MissedBlockPromptStore`, Hive box `missed_block_prompts`, keys
+pruned after 7 days, not synced). Closing the sheet without a choice does
+not bring it back. Nothing is offered while a focus session runs.
+
+**From the week view**: the session sheet of a missed session has a "Plans
+changed? Move it or let it go" button that opens the same sheet.
+
+**The sheet** (never says "missed", "failed" or anything about streaks):
+
+* **Move it**: up to three free slots this week (`freeSlotsThisWeek`):
+  today through Sunday, same length as the session, on the half-hour grid,
+  starting at or after now, between 08:00 and 22:00, overlapping no other
+  session of any project (`findSessionClashes`, moved sessions included).
+  The earliest free slot of each day comes first; when fewer than three
+  days have room, later slots of those days fill in. Tapping one calls
+  `ProjectService.moveSession` (which re-checks the overlap and throws
+  `SessionOverlapException`). "No free time left this week." when none.
+* **Do 10 minutes now** (with `FeatureFlags.focusTimer`): `FocusService.start
+  (timeBlockId, originalDate, duration: 10 min)`, then
+  `ProjectService.shrinkSession` and `/focus`.
+* **Let it go**: `ProjectService.skipSession`.
+
+**Reminders**: every override write emits a `ProjectChangeEvent` (kind
+`sessionOverride`), which re-plans the notifications: a moved session gets
+its start (and lead) reminder at the new time, a skipped one loses its
+reminders. There is no notification for a missed block.
+
 ## JSON shape (storage and sync contract)
 
 The local Hive JSON (`toJson()` / `fromJson()`) **is** the wire shape:
@@ -229,6 +306,11 @@ camelCase keys, timestamps as ISO-8601 UTC strings with `Z`
 { "timeBlockId": "5f3c…", "date": "2026-11-16", "attended": true,
   "updatedAt": "…Z", "deletedAt": null }
 
+// SessionOverride (moved; shrunk / skipped have null newDate / startTime / endTime)
+{ "timeBlockId": "5f3c…", "date": "2026-11-16", "kind": "moved",
+  "newDate": "2026-11-18", "startTime": "08:00", "endTime": "11:00",
+  "updatedAt": "…Z", "deletedAt": null }
+
 // GoalProfile
 { "id": "a0c5…", "goalId": "c41a…", "goalType": "creative",
   "obstacles": ["no_time"], "obstacleNote": null, "helps": ["shorter_blocks"],
@@ -248,9 +330,13 @@ may contain a clash, which the client tolerates: see "Overlap").
 Edge Functions, in parent-first push order: `projects`, `goals`
 (`?projectId=`), `time-blocks` (`?projectId=`), `plan-tasks` (`?goalId=`),
 `consistent-actions` (`?goalId=`), `session-marks` (`?timeBlockId=`, path id
-`<timeBlockId>|<date>`), `focus-sessions` (`?timeBlockId=`), `goal-profiles`
-(`?goalId=`, table `goal_profiles`,
-`supabase/migrations/20261203120000_goal_profiles.sql`). The old `targets`
+`<timeBlockId>|<date>`), `focus-sessions`, `session-overrides`
+(`?timeBlockId=`, path id `<timeBlockId>|<date>`; table `session_overrides`,
+migration `20261202093000_session_overrides.sql`, composite primary key
+`(user_id, time_block_id, date)`, deleted with its time block and with the
+account), `goal-profiles` (`?goalId=`, table `goal_profiles`, migration
+`20261203120000_goal_profiles.sql`, deleted with its goal and with the
+account). Backend code only until the Release A deploy. The old `targets`
 function is removed.
 
 ## Recurrence rules (sessions)
@@ -378,6 +464,13 @@ List<TimeBlockClash> clashesFor(TimeBlock block)
 Future<TimeBlock>    createTimeBlock({required String projectId, String? label, required ClockTime startTime, required ClockTime endTime, required BlockRecurrence recurrence, DateTime? startDate, DateTime? endDate})
 Future<TimeBlock>    updateTimeBlock(TimeBlock edited)
 Future<void>         deleteTimeBlock(String id)
+// Session overrides (missed-block path; date = the session's original day)
+SessionOverride?        sessionOverride(String timeBlockId, DateTime date)
+Future<SessionOverride> moveSession(String timeBlockId, DateTime date, {required DateTime newDate, required ClockTime startTime, required ClockTime endTime})
+                                                       // overlap-checked (SessionOverlapException), newDate not before today
+Future<SessionOverride> shrinkSession(String timeBlockId, DateTime date)
+Future<SessionOverride> skipSession(String timeBlockId, DateTime date)
+Future<void>            clearSessionOverride(String timeBlockId, DateTime date)
 // Sessions
 bool         isAttended(String timeBlockId, DateTime date)
 Future<void> setSessionAttended(String timeBlockId, DateTime date, bool attended)
@@ -400,9 +493,10 @@ Stream<SessionAttendanceEvent> attendanceEvents  // user marks (XP)
   stamps and emits only the items whose order changed.
 * `ProjectChangeEvent {type, kind, record, previous}`: `kind` is a
   `ProjectEntityKind` (`project`, `goal`, `planTask`, `timeBlock`,
-  `consistentAction`; `sessionMark` only on `remoteChanges`), `record` the
-  saved record (typed getters `project`, `goal`, `planTask`, `timeBlock`,
-  `consistentAction`, and `id`). A cascade delete emits one `deleted` event
+  `consistentAction`, `sessionOverride`; `sessionMark` and `focusSession`
+  only on `remoteChanges`), `record` the saved record (typed getters
+  `project`, `goal`, `planTask`, `timeBlock`, `consistentAction`,
+  `sessionOverride`, and `id`, the override's key). A cascade delete emits one `deleted` event
   per record, children first (time blocks, consistent actions, plan tasks,
   goals, project).
 * `SessionAttendanceEvent {timeBlockId, projectId, date, attended}` for XP
@@ -463,6 +557,7 @@ stays consistent").
 | `project_consistent_actions` | `id` | `ConsistentAction` |
 | `project_session_marks` | `timeBlockId\|yyyy-MM-dd` | `SessionMark` |
 | `focus_sessions` | `id` | `FocusSession` (docs/FOCUS.md) |
+| `project_session_overrides` | `timeBlockId\|yyyy-MM-dd` | `SessionOverride` |
 | `goal_profiles` | `id` | `GoalProfile` |
 | `projects_meta` | `schemaVersion` | `"2"` (local schema marker) |
 
@@ -506,10 +601,11 @@ the old entries are removed).
 Wired like habits (README "Sync"):
 
 * `main.dart` opens `HiveProjectRepository.open(recorder: queue)`, so every
-  local write is queued (ids; session marks by key `timeBlockId|yyyy-MM-dd`).
-* `SyncEngine` pushes every kind parent-first (`ProjectResource` order:
+  local write is queued (ids; session marks and session overrides by key
+  `timeBlockId|yyyy-MM-dd`).
+* `SyncEngine` pushes the kinds parent-first (`ProjectResource` order:
   projects → goals, time blocks → plan tasks, consistent actions, session
-  marks, focus sessions, goal profiles) through the Projects Edge Functions (`HabitQuestApi.*ProjectRecord*`),
+  marks, focus sessions, session overrides, goal profiles) through the Projects Edge Functions (`HabitQuestApi.*ProjectRecord*`),
   pulls each since its own cursor (`<function>Cursor:<userId>` in
   `sync_meta`), resolves LWW against `get*Record()` and applies the winners
   with `ProjectService.applyRemote(ProjectRecords(...))`, which announces

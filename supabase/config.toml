@@ -520,5 +520,8 @@ verify_jwt = false
 [functions.focus-sessions]
 verify_jwt = false
 
+[functions.session-overrides]
+verify_jwt = false
+
 [functions.goal-profiles]
 verify_jwt = false

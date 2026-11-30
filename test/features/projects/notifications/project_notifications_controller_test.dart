@@ -90,6 +90,31 @@ void main() {
     expect(scheduler.permissionRequests, 1);
   });
 
+  test('moving a session re-plans its reminder at the new time', () async {
+    await settings.update(
+      ProjectNotificationSettings.allOn.copyWith(deadlines: false),
+    );
+    await controller.start();
+    await service.moveSession(
+      'a1',
+      DateTime(2026, 11, 16),
+      newDate: DateTime(2026, 11, 17),
+      startTime: hm('15:00'),
+      endTime: hm('16:00'),
+    );
+    await settle();
+    expect(scheduler.pending.values.map((r) => r.firstFire).toList()..sort(), [
+      DateTime(2026, 11, 17, 15),
+      DateTime(2026, 11, 23, 10),
+    ]);
+    // Letting the next one go cancels it, with no extra notification.
+    await service.skipSession('a1', DateTime(2026, 11, 23));
+    await settle();
+    expect(scheduler.pending.values.map((r) => r.firstFire), [
+      DateTime(2026, 11, 17, 15),
+    ]);
+  });
+
   test('no permission prompt when there is nothing to notify', () async {
     await settings.update(ProjectNotificationSettings.allOff);
     await controller.start();

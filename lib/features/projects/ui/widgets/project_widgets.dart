@@ -245,7 +245,8 @@ class SessionTile extends ConsumerWidget {
                 semanticLabel: s.attended ? 'Unmark attended' : 'Mark attended',
                 onPressed: () => ref
                     .read(projectServiceProvider)
-                    .setSessionAttended(s.timeBlockId, s.date, !s.attended),
+                    .setSessionAttended(
+                        s.timeBlockId, s.originalDate, !s.attended),
               )
             else
               Tooltip(
@@ -569,7 +570,7 @@ class _StartFocusButton extends ConsumerWidget {
     final s = session;
     final running = active != null &&
         active.timeBlockId == s.timeBlockId &&
-        active.date == s.date;
+        active.date == s.originalDate;
     return Padding(
       padding: const EdgeInsets.only(top: 4),
       child: TextButton.icon(
@@ -581,7 +582,7 @@ class _StartFocusButton extends ConsumerWidget {
         onPressed: () => context.push(
           running
               ? AppRoutes.focus
-              : AppRoutes.focusStart(s.timeBlockId, dateKey(s.date)),
+              : AppRoutes.focusStart(s.timeBlockId, dateKey(s.originalDate)),
         ),
         icon: Icon(running ? Icons.timer_rounded : Icons.timer_outlined),
         label: Text(running ? 'Focus running' : 'Start focus'),

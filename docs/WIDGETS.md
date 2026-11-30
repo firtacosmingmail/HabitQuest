@@ -588,7 +588,7 @@ bridge, one more field). Tap anywhere: `perseveo://focus` → `/focus`
 | `session.paused`, `.pausedAt`, `.remainingSeconds` | Paused: `paused: true`, `pausedAt` set, and `remainingSeconds` the **frozen** time left (`plannedEnd − pausedAt`) to show without ticking. Running: `paused: false`, both `null` (a ticking value would rewrite the snapshot on every write). |
 | `next` | At most **5** coming block sessions, soonest first: those of the non-archived projects from today to 7 days ahead whose end is after the write time, without the running session's one, sessions already marked attended and sessions already focused on. A block already in progress is included (it has not ended). |
 | `next[].label`, `.project`, `.color`, `.colorHex` | As for `session`. |
-| `next[].date`, `.start`, `.end` | The local day and wall-clock `HH:mm` (for display, as in the Work split snapshot). |
+| `next[].date`, `.start`, `.end` | The session's identity day (`yyyy-MM-dd`; for a session moved by the missed-block sheet, its ORIGINAL day, as used by `perseveo://focus/start`) and its wall-clock `HH:mm` at its current place. Show the day from `startsAt`, which is always where it now takes place. |
 | `next[].startsAt`, `.endsAt` | The same start and end as UTC instants (for countdowns, timeline entries and alarms). |
 
 ### Rendering rules (both platforms)

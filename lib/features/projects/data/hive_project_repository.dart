@@ -11,6 +11,7 @@ import '../models/goal.dart';
 import '../models/plan_task.dart';
 import '../models/project.dart';
 import '../models/session_mark.dart';
+import '../models/session_override.dart';
 import '../models/time_block.dart';
 import 'project_repository.dart';
 
@@ -26,6 +27,7 @@ import 'project_repository.dart';
 /// | `project_consistent_actions` | `id` | `ConsistentAction.toJson()` |
 /// | `project_session_marks` | `timeBlockId\|yyyy-MM-dd` | `SessionMark.toJson()` |
 /// | `focus_sessions` | `id` | `FocusSession.toJson()` (docs/FOCUS.md) |
+/// | `project_session_overrides` | `timeBlockId\|yyyy-MM-dd` | `SessionOverride.toJson()` |
 /// | `goal_profiles` | `id` | `GoalProfile.toJson()` (onboarding answers) |
 ///
 /// Data written before the rework (boxes `project_targets` and
@@ -44,6 +46,7 @@ class HiveProjectRepository extends CachedProjectRepository {
     ProjectEntityKind.consistentAction: 'project_consistent_actions',
     ProjectEntityKind.sessionMark: 'project_session_marks',
     ProjectEntityKind.focusSession: 'focus_sessions',
+    ProjectEntityKind.sessionOverride: 'project_session_overrides',
     ProjectEntityKind.goalProfile: 'goal_profiles',
   };
 
@@ -94,6 +97,8 @@ class HiveProjectRepository extends CachedProjectRepository {
       sessionMarks: read(ProjectEntityKind.sessionMark, SessionMark.fromJson),
       focusSessions:
           read(ProjectEntityKind.focusSession, FocusSession.fromJson),
+      sessionOverrides: read(
+          ProjectEntityKind.sessionOverride, SessionOverride.fromJson),
       goalProfiles: read(ProjectEntityKind.goalProfile, GoalProfile.fromJson),
     ));
   }

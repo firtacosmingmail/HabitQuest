@@ -6,12 +6,16 @@ import '../models/goal.dart';
 import '../models/plan_task.dart';
 import '../models/project.dart';
 import '../models/session_mark.dart';
+import '../models/session_override.dart';
 import '../models/time_block.dart';
 
 enum ProjectChangeType { created, updated, archived, unarchived, deleted }
 
-/// Emitted by `ProjectService` after a project, goal, plan task, time block
-/// or consistent action was persisted (like `HabitChangeEvent`).
+/// Emitted by `ProjectService` after a project, goal, plan task, time block,
+/// consistent action or session override (a moved / shrunk / skipped
+/// session) was persisted (like `HabitChangeEvent`). The notification
+/// planner re-plans on every event, so a moved session gets its reminders
+/// at the new time.
 ///
 /// Local events never have [kind] [ProjectEntityKind.sessionMark]
 /// (attendance has its own `SessionAttendanceEvent`) or
@@ -45,6 +49,7 @@ class ProjectChangeEvent {
         ConsistentAction r => r.id,
         SessionMark r => r.key,
         FocusSession r => r.id,
+        SessionOverride r => r.key,
         GoalProfile r => r.id,
         _ => throw StateError('Unexpected record $record'),
       };
@@ -56,6 +61,8 @@ class ProjectChangeEvent {
       record is TimeBlock ? record as TimeBlock : null;
   FocusSession? get focusSession =>
       record is FocusSession ? record as FocusSession : null;
+  SessionOverride? get sessionOverride =>
+      record is SessionOverride ? record as SessionOverride : null;
   GoalProfile? get goalProfile =>
       record is GoalProfile ? record as GoalProfile : null;
   ConsistentAction? get consistentAction =>

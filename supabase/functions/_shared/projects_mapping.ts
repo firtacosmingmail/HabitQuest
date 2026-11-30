@@ -11,6 +11,8 @@ import type {
   PlanTask,
   Project,
   SessionMark,
+  SessionOverride,
+  SessionOverrideKind,
   TimeBlock,
 } from "./types.ts";
 import { toIsoMillis } from "./validation.ts";
@@ -80,6 +82,17 @@ export interface SessionMarkRow extends Server {
   time_block_id: string;
   date: string;
   attended: boolean;
+  updated_at: string;
+  deleted_at: string | null;
+}
+
+export interface SessionOverrideRow extends Server {
+  time_block_id: string;
+  date: string;
+  kind: string;
+  new_date: string | null;
+  start_time: string | null;
+  end_time: string | null;
   updated_at: string;
   deleted_at: string | null;
 }
@@ -299,6 +312,34 @@ export function rowToFocusSession(r: FocusSessionRow): FocusSession {
     endedAt: tsOrNull(r.ended_at),
     outcome: (r.outcome ?? null) as FocusOutcome | null,
     createdAt: toIsoMillis(r.created_at),
+    updatedAt: toIsoMillis(r.updated_at),
+    deletedAt: tsOrNull(r.deleted_at),
+  };
+}
+
+export function sessionOverrideToRow(o: SessionOverride): SessionOverrideRow {
+  return {
+    time_block_id: o.timeBlockId,
+    date: o.date,
+    kind: o.kind,
+    new_date: o.newDate,
+    start_time: o.startTime,
+    end_time: o.endTime,
+    updated_at: o.updatedAt,
+    deleted_at: o.deletedAt,
+  };
+}
+
+export function rowToSessionOverride(r: SessionOverrideRow): SessionOverride {
+  const date = day(r.date);
+  return {
+    id: sessionMarkId(r.time_block_id, date),
+    timeBlockId: r.time_block_id,
+    date,
+    kind: r.kind as SessionOverrideKind,
+    newDate: dayOrNull(r.new_date),
+    startTime: r.start_time ?? null,
+    endTime: r.end_time ?? null,
     updatedAt: toIsoMillis(r.updated_at),
     deletedAt: tsOrNull(r.deleted_at),
   };

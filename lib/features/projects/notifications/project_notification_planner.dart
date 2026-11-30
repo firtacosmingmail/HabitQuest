@@ -177,7 +177,7 @@ List<ProjectNotification> planProjectNotifications(
             title: fill(pick(kWorkSplitTitles, seed), values),
             body: fill(pick(kWorkSplitBodies, seed >> 3), values),
             payload: focusTimer
-                ? sessionStartPayload(project.id, s.timeBlockId, s.date)
+                ? sessionStartPayload(project.id, s.timeBlockId, s.originalDate)
                 : plainPayload,
             category: focusTimer ? kStartFocusCategory : null,
           ),

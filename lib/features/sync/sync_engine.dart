@@ -345,6 +345,7 @@ class SyncEngine {
         records.consistentActions.length +
         records.sessionMarks.length +
         records.focusSessions.length +
+        records.sessionOverrides.length +
         records.goalProfiles.length;
     return records;
   }

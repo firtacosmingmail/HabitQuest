@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../domain/providers.dart';
+import '../../features/projects/ui/missed_block_sheet.dart';
 import '../../features/onboarding/onboarding_providers.dart';
 import 'app_routes.dart';
 
@@ -25,9 +26,13 @@ class _AppShellState extends ConsumerState<AppShell> {
   @override
   void initState() {
     super.initState();
-    // Roll "today" over when the app comes back after midnight.
+    // Roll "today" over when the app comes back after midnight, and offer
+    // the missed-block sheet on each open (FeatureFlags.missedBlock).
     _lifecycle = AppLifecycleListener(
-      onResume: () => ref.invalidate(todayProvider),
+      onResume: () {
+        ref.invalidate(todayProvider);
+        _offerMissedBlocks();
+      },
     );
     // First run (FeatureFlags.onboarding): an account without projects
     // goes to the onboarding wizard once it has synced.
@@ -39,6 +44,11 @@ class _AppShellState extends ConsumerState<AppShell> {
         }
       });
     }, fireImmediately: true);
+    WidgetsBinding.instance.addPostFrameCallback((_) => _offerMissedBlocks());
+  }
+
+  void _offerMissedBlocks() {
+    if (mounted) offerMissedBlocks(context, ref);
   }
 
   @override

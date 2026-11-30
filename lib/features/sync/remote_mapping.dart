@@ -15,6 +15,7 @@ import '../projects/models/goal.dart';
 import '../projects/models/plan_task.dart';
 import '../projects/models/project.dart';
 import '../projects/models/session_mark.dart';
+import '../projects/models/session_override.dart';
 import '../projects/models/time_block.dart';
 
 /// The contract has no `startDate`; it travels inside the opaque
@@ -110,6 +111,7 @@ SyncEntityType syncTypeOf(ProjectResource r) => switch (r) {
   ProjectResource.consistentActions => SyncEntityType.consistentAction,
   ProjectResource.sessionMarks => SyncEntityType.sessionMark,
   ProjectResource.focusSessions => SyncEntityType.focusSession,
+  ProjectResource.sessionOverrides => SyncEntityType.sessionOverride,
   ProjectResource.goalProfiles => SyncEntityType.goalProfile,
 };
 
@@ -144,6 +146,10 @@ RemoteProjectRecord? localProjectRecord(
       null => null,
     },
     ProjectResource.focusSessions => repo.getFocusSessionRecord(id)?.toJson(),
+    ProjectResource.sessionOverrides => switch (parseSessionMarkKey(id)) {
+      (final b, final d) => repo.getSessionOverrideRecord(b, d)?.toJson(),
+      null => null,
+    },
     ProjectResource.goalProfiles => repo.getGoalProfileRecord(id)?.toJson(),
   };
   return json == null ? null : RemoteProjectRecord.fromJson(resource, json);
@@ -166,6 +172,9 @@ Iterable<String> localProjectIds(
   ProjectResource.focusSessions => repo.getAllFocusSessionRecords().map(
     (x) => x.id,
   ),
+  ProjectResource.sessionOverrides => repo
+      .getAllSessionOverrideRecords()
+      .map((x) => x.key),
   ProjectResource.goalProfiles => repo.getAllGoalProfileRecords().map(
     (x) => x.id,
   ),
@@ -181,6 +190,7 @@ ProjectRecords projectRecordsFromRemote(Iterable<RemoteProjectRecord> records) {
   final actions = <ConsistentAction>[];
   final marks = <SessionMark>[];
   final focus = <FocusSession>[];
+  final overrides = <SessionOverride>[];
   final profiles = <GoalProfile>[];
   for (final r in records) {
     switch (r.resource) {
@@ -198,6 +208,8 @@ ProjectRecords projectRecordsFromRemote(Iterable<RemoteProjectRecord> records) {
         marks.add(SessionMark.fromJson(r.json));
       case ProjectResource.focusSessions:
         focus.add(FocusSession.fromJson(r.json));
+      case ProjectResource.sessionOverrides:
+        overrides.add(SessionOverride.fromJson(r.json));
       case ProjectResource.goalProfiles:
         profiles.add(GoalProfile.fromJson(r.json));
     }
@@ -210,6 +222,7 @@ ProjectRecords projectRecordsFromRemote(Iterable<RemoteProjectRecord> records) {
     consistentActions: actions,
     sessionMarks: marks,
     focusSessions: focus,
+    sessionOverrides: overrides,
     goalProfiles: profiles,
   );
 }
