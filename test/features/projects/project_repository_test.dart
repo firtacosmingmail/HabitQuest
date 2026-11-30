@@ -81,6 +81,7 @@ void main() {
         ProjectEntityKind.consistentAction: 'project_consistent_actions',
         ProjectEntityKind.sessionMark: 'project_session_marks',
         ProjectEntityKind.focusSession: 'focus_sessions',
+        ProjectEntityKind.goalProfile: 'goal_profiles',
       });
     });
 

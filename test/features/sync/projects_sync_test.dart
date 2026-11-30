@@ -155,7 +155,9 @@ void main() {
         {for (final e in b.remoteProjectEvents) (e.kind, e.type)},
         {
           for (final k in ProjectEntityKind.values)
-            if (k != ProjectEntityKind.focusSession)
+            // Focus sessions and goal profiles have their own tests.
+            if (k != ProjectEntityKind.focusSession &&
+                k != ProjectEntityKind.goalProfile)
               (k, ProjectChangeType.created),
         },
       );
