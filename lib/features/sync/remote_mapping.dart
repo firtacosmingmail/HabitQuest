@@ -152,9 +152,8 @@ Iterable<String> localProjectIds(
   ProjectResource.goals => repo.getAllGoalRecords().map((x) => x.id),
   ProjectResource.timeBlocks => repo.getAllTimeBlockRecords().map((x) => x.id),
   ProjectResource.planTasks => repo.getAllPlanTaskRecords().map((x) => x.id),
-  ProjectResource.consistentActions => repo.getAllConsistentActionRecords().map(
-    (x) => x.id,
-  ),
+  ProjectResource.consistentActions =>
+    repo.getAllConsistentActionRecords().map((x) => x.id),
   ProjectResource.sessionMarks => repo.getAllSessionMarkRecords().map(
     (x) => x.key,
   ),
