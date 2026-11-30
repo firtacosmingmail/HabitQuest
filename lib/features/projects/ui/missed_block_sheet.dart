@@ -234,16 +234,32 @@ class _MissedBlockSheetState extends ConsumerState<MissedBlockSheet> {
   }
 }
 
-/// On app open (flag on): offers the sheet, one after another, for each
-/// recent session that slipped by and was not offered yet on this device.
-/// Skipped while a focus session runs. Safe to call repeatedly; a call
-/// while one is running does nothing.
-Future<void> offerMissedBlocks(BuildContext context, WidgetRef ref) async {
-  if (_offering || !ref.read(featureFlagsProvider).missedBlock) return;
-  _offering = true;
+/// Whether the page holding [context] is the top route of its navigator,
+/// i.e. nothing (/focus, a wizard, a full-screen page, a dialog) covers it.
+bool _isOnTop(BuildContext context) =>
+    context.mounted && (ModalRoute.of(context)?.isCurrent ?? true);
+
+/// On app open and on return to the foreground (flag on): offers the sheet,
+/// one after another, for each recent session that slipped by and was not
+/// offered yet on this device. Skipped while a focus session runs.
+///
+/// [context] is the tabs shell's: the sheet only opens while that page is
+/// the top route, never over /focus, the wizards or another pushed page.
+/// Returns false when it stopped for that reason with sessions still to
+/// offer (the caller retries once the tabs are back on top), true
+/// otherwise.
+///
+/// Safe to call repeatedly; a call while another one is running (from a
+/// context still mounted) does nothing.
+Future<bool> offerMissedBlocks(BuildContext context, WidgetRef ref) async {
+  if (!ref.read(featureFlagsProvider).missedBlock) return true;
+  // A sheet removed without a result (its page was replaced by a `go`)
+  // never completes; a run whose shell is gone must not block later ones.
+  if (_offeringFrom?.mounted ?? false) return true;
+  _offeringFrom = context;
   try {
     final focus = ref.read(focusServiceProvider);
-    if (focus.active != null) return;
+    if (focus.active != null) return true;
     final store = ref.read(missedBlockPromptStoreProvider);
     final now = ref.read(clockProvider)();
     await store.prune(now);
@@ -253,7 +269,8 @@ Future<void> offerMissedBlocks(BuildContext context, WidgetRef ref) async {
       hasFocusSession: focus.hasFocusSession,
     ).where((s) => !store.wasOffered(s.key)).toList();
     for (final s in pending) {
-      if (!context.mounted) return;
+      if (!context.mounted) return true;
+      if (!_isOnTop(context)) return false;
       // Still slipped by (another device or an earlier sheet may have
       // handled it meanwhile)?
       final current = recentMissedSessions(
@@ -263,13 +280,14 @@ Future<void> offerMissedBlocks(BuildContext context, WidgetRef ref) async {
       ).where((x) => x.key == s.key).firstOrNull;
       if (current == null) continue;
       await store.markOffered(s.key);
-      if (!context.mounted) return;
+      if (!context.mounted) return true;
       final choice = await showMissedBlockSheet(context, session: current);
-      if (choice == MissedBlockChoice.shrunk) return;
+      if (choice == MissedBlockChoice.shrunk) return true;
     }
+    return true;
   } finally {
-    _offering = false;
+    if (identical(_offeringFrom, context)) _offeringFrom = null;
   }
 }
 
-bool _offering = false;
+BuildContext? _offeringFrom;

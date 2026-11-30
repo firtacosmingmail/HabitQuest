@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:habit_quest/core/config/feature_flags.dart';
+import 'package:habit_quest/core/router/app_router.dart';
 import 'package:habit_quest/data/sync/string_store.dart';
 import 'package:habit_quest/domain/providers.dart';
 import 'package:habit_quest/features/focus/focus_providers.dart';
@@ -235,6 +236,96 @@ void main() {
         isTrue,
       );
       expect(repo.getSessionOverrideRecord('b2', mon), isNull);
+    });
+
+    /// Everything that slipped by before 11:40 was already offered.
+    MissedBlockPromptStore offeredStore() => MissedBlockPromptStore(
+      MemoryStringStore({
+        for (final k in ['b1|2026-01-05', 'b2|2026-01-05', 'b1|2026-01-06'])
+          k: '1',
+      }),
+    );
+
+    Future<void> backgroundAndResume(WidgetTester tester) async {
+      for (final s in [
+        AppLifecycleState.inactive,
+        AppLifecycleState.hidden,
+        AppLifecycleState.paused,
+        AppLifecycleState.hidden,
+        AppLifecycleState.inactive,
+        AppLifecycleState.resumed,
+      ]) {
+        tester.binding.handleAppLifecycleStateChanged(s);
+      }
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('back to the foreground: a newly slipped session is offered, '
+        'once', (tester) async {
+      final store = offeredStore();
+      await pumpHabitQuestApp(
+        tester,
+        initialLocation: '/today',
+        projectRepository: repo,
+        clock: clock.call,
+        overrides: [
+          featureFlagsProvider.overrideWithValue(FeatureFlags.all),
+          notificationSchedulerProvider.overrideWithValue(scheduler),
+          missedBlockPromptStoreProvider.overrideWithValue(store),
+        ],
+      );
+      expect(key('missed-block-sheet'), findsNothing);
+
+      clock.now = DateTime(2026, 1, 6, 14, 45); // b2 (14:00–14:30) slipped
+      await backgroundAndResume(tester);
+      expect(key('missed-block-sheet'), findsOneWidget);
+      expect(
+        find.descendant(
+          of: key('missed-block-sheet'),
+          matching: find.text('Tue 6 Jan · 14:00–14:30'),
+        ),
+        findsOneWidget,
+      );
+      await tester.tapAt(const Offset(20, 20));
+      await tester.pumpAndSettle();
+      expect(key('missed-block-sheet'), findsNothing);
+
+      await backgroundAndResume(tester);
+      expect(key('missed-block-sheet'), findsNothing);
+    });
+
+    testWidgets('back to the foreground on /focus: not offered over it, '
+        'but once back in the tabs', (tester) async {
+      final store = offeredStore();
+      final c = await pumpHabitQuestApp(
+        tester,
+        initialLocation: '/today',
+        projectRepository: repo,
+        clock: clock.call,
+        overrides: [
+          featureFlagsProvider.overrideWithValue(FeatureFlags.all),
+          notificationSchedulerProvider.overrideWithValue(scheduler),
+          missedBlockPromptStoreProvider.overrideWithValue(store),
+        ],
+      );
+      final router = c.read(routerProvider);
+      router.push('/focus');
+      await tester.pumpAndSettle();
+
+      clock.now = DateTime(2026, 1, 6, 14, 45);
+      await backgroundAndResume(tester);
+      expect(key('missed-block-sheet'), findsNothing);
+      expect(store.wasOffered('b2|2026-01-06'), isFalse);
+
+      // Back in the tabs: offered then, once.
+      router.pop();
+      await tester.pumpAndSettle();
+      expect(key('missed-block-sheet'), findsOneWidget);
+      expect(store.wasOffered('b2|2026-01-06'), isTrue);
+      await tester.tapAt(const Offset(20, 20));
+      await tester.pumpAndSettle();
+      await backgroundAndResume(tester);
+      expect(key('missed-block-sheet'), findsNothing);
     });
 
     testWidgets('flag off: nothing is offered', (tester) async {

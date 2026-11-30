@@ -26,7 +26,8 @@ class _AppShellState extends ConsumerState<AppShell> {
   void initState() {
     super.initState();
     // Roll "today" over when the app comes back after midnight, and offer
-    // the missed-block sheet on each open (FeatureFlags.missedBlock).
+    // the missed-block sheet on each open and each return to the
+    // foreground (FeatureFlags.missedBlock).
     _lifecycle = AppLifecycleListener(
       onResume: () {
         ref.invalidate(todayProvider);
@@ -43,15 +44,44 @@ class _AppShellState extends ConsumerState<AppShell> {
         }
       });
     }, fireImmediately: true);
-    WidgetsBinding.instance.addPostFrameCallback((_) => _offerMissedBlocks());
+    _offerMissedBlocks();
   }
 
+  GoRouter? _router;
+
+  /// Set while missed sessions wait for the tabs to be on top again (the
+  /// app came back on /focus or a wizard pushed over the tabs).
+  bool _offerWhenOnTop = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final router = GoRouter.maybeOf(context);
+    if (!identical(router, _router)) {
+      _router?.routerDelegate.removeListener(_onRouteChanged);
+      _router = router?..routerDelegate.addListener(_onRouteChanged);
+    }
+  }
+
+  void _onRouteChanged() {
+    if (_offerWhenOnTop) _offerMissedBlocks();
+  }
+
+  /// After the current frame, so the route stack has settled (a resume
+  /// can come with a notification tap that opens /focus).
   void _offerMissedBlocks() {
-    if (mounted) offerMissedBlocks(context, ref);
+    if (!mounted) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      if (!mounted) return;
+      final done = await offerMissedBlocks(context, ref);
+      _offerWhenOnTop = !done;
+    });
+    WidgetsBinding.instance.scheduleFrame();
   }
 
   @override
   void dispose() {
+    _router?.routerDelegate.removeListener(_onRouteChanged);
     _lifecycle.dispose();
     super.dispose();
   }
