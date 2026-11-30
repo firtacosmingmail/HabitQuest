@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:habit_quest/features/projects/data/project_repository.dart';
 import 'package:habit_quest/features/projects/domain/project_service.dart';
@@ -354,6 +355,109 @@ void main() {
       expect(tester.takeException(), isNull);
       await tap(tester, key('wizard-finish'));
       expect(service.data.goalsOf('p1'), hasLength(1));
+    });
+    testWidgets('Back shows its "Back" label, as tall as Next / Create goal, '
+        'in light and dark', (tester) async {
+      addTearDown(tester.platformDispatcher.clearPlatformBrightnessTestValue);
+      for (final brightness in [Brightness.light, Brightness.dark]) {
+        tester.platformDispatcher.platformBrightnessTestValue = brightness;
+        await openWizard(tester, size: const Size(360, 780));
+        expect(
+          Theme.of(tester.element(key('wizard-next'))).brightness,
+          brightness,
+        );
+        await toPlanStep(tester);
+        // The label is visible (not ellipsized away) on a narrow phone.
+        final back = find.descendant(
+          of: key('wizard-back'),
+          matching: find.text('Back'),
+        );
+        expect(back, findsOneWidget);
+        final label = tester.renderObject<RenderParagraph>(back);
+        expect(label.didExceedMaxLines, isFalse, reason: '$brightness');
+        expect(
+          tester.getSize(key('wizard-back')).height,
+          tester.getSize(key('wizard-next')).height,
+        );
+        await tap(tester, key('wizard-next'));
+        expect(
+          tester.getSize(key('wizard-back')).height,
+          tester.getSize(key('wizard-finish')).height,
+        );
+        expect(tester.takeException(), isNull);
+        await tester.pumpWidget(const SizedBox());
+      }
+    });
+
+    testWidgets('the app bar shows the typed name live, and "New goal" when '
+        'the title is cleared', (tester) async {
+      await openWizard(tester);
+      String appTitle() => tester.widget<Text>(key('wizard-app-title')).data!;
+      expect(appTitle(), 'New goal');
+      await enter(tester, key('wizard-title'), '  5 videos  ');
+      expect(appTitle(), '5 videos');
+      final t = tester.widget<Text>(key('wizard-app-title'));
+      expect(t.maxLines, 1);
+      expect(t.overflow, TextOverflow.ellipsis);
+      await enter(tester, key('wizard-title'), '   ');
+      expect(appTitle(), 'New goal');
+      await enter(tester, key('wizard-title'), 'Launch the channel');
+      // Kept on every step.
+      await tap(tester, key('wizard-next'));
+      expect(appTitle(), 'Launch the channel');
+      await tap(tester, key('wizard-deadline-1w'));
+      await tap(tester, key('wizard-next'));
+      expect(appTitle(), 'Launch the channel');
+      await tap(tester, key('wizard-next'));
+      expect(appTitle(), 'Launch the channel');
+      // Back to step 1 and clear it: "New goal" again.
+      for (var i = 0; i < 3; i++) {
+        await tap(tester, key('wizard-back'));
+      }
+      await enter(tester, key('wizard-title'), '');
+      expect(appTitle(), 'New goal');
+    });
+
+    testWidgets('Enter on step 4 adds the action, clears the field and '
+        'keeps focus', (tester) async {
+      await openWizard(tester);
+      await toPlanStep(tester);
+      await tap(tester, key('wizard-next'));
+      expect(stepText(tester), '4/4');
+
+      final field = key('wizard-action-new');
+      await tester.tap(field);
+      await tester.pumpAndSettle();
+      for (final text in [
+        'Post one short a day',
+        'Edit on Sundays',
+        'Plan Mondays',
+      ]) {
+        await tester.enterText(field, text);
+        await tester.pump();
+        await tester.testTextInput.receiveAction(TextInputAction.done);
+        await tester.pumpAndSettle();
+
+        final editable = tester.widget<EditableText>(
+          find.descendant(of: field, matching: find.byType(EditableText)),
+        );
+        expect(editable.controller.text, isEmpty);
+        expect(editable.focusNode.hasFocus, isTrue);
+        // The keyboard connection stays open.
+        expect(tester.testTextInput.isVisible, isTrue);
+        expect(tester.testTextInput.hasAnyClients, isTrue);
+      }
+      expect(find.text('Post one short a day'), findsOneWidget);
+      expect(find.text('Edit on Sundays'), findsOneWidget);
+      expect(find.text('Plan Mondays'), findsOneWidget);
+
+      await tap(tester, key('wizard-finish'));
+      final g = service.data.goalsOf('p1').single;
+      expect(service.data.consistentActionsOf(g.id).map((a) => a.text), [
+        'Post one short a day',
+        'Edit on Sundays',
+        'Plan Mondays',
+      ]);
     });
   });
 }

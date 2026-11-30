@@ -257,7 +257,12 @@ class _NewGoalWizardScreenState extends ConsumerState<NewGoalWizardScreen> {
             icon: const Icon(Icons.close_rounded),
             onPressed: _leave,
           ),
-          title: const Text('New goal'),
+          title: Text(
+            _title.text.trim().isEmpty ? 'New goal' : _title.text.trim(),
+            key: const ValueKey('wizard-app-title'),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+          ),
         ),
         body: SafeArea(
           top: false,
@@ -571,7 +576,11 @@ class _NewGoalWizardScreenState extends ConsumerState<NewGoalWizardScreen> {
         ),
         if (_actions.length > 1)
           const NoteText('Tap a text to edit it, drag ≡ to reorder.'),
+        // Keyed: the note above appears with the 2nd action and shifts this
+        // row's index in the ListView; without a key the field would be
+        // rebuilt, closing the keyboard after Enter / +.
         Padding(
+          key: const ValueKey('wizard-action-new-row'),
           padding: const EdgeInsets.fromLTRB(16, 4, 8, 0),
           child: Row(
             children: [
@@ -584,7 +593,10 @@ class _NewGoalWizardScreenState extends ConsumerState<NewGoalWizardScreen> {
                   textCapitalization: TextCapitalization.sentences,
                   textInputAction: TextInputAction.done,
                   onChanged: (_) => setState(() {}),
-                  onSubmitted: (_) => _addAction(),
+                  // onEditingComplete (not onSubmitted): when it is set, the
+                  // field does not unfocus on Done/Enter, so the keyboard
+                  // stays open for the next action, like the + button.
+                  onEditingComplete: _addAction,
                   decoration: const InputDecoration(
                     hintText: 'Add a consistent action',
                     prefixIcon: Icon(Icons.repeat_rounded),
@@ -750,16 +762,33 @@ class _BottomBar extends StatelessWidget {
     required this.onNext,
   });
 
+  /// Shared look for Back and Next / Skip / Create goal: same height,
+  /// padding and label style, so the outlined Back button matches the
+  /// filled one next to it (light and dark use the theme's colors).
+  static ButtonStyle _style(BuildContext context) {
+    final theme = Theme.of(context);
+    return ButtonStyle(
+      minimumSize: const WidgetStatePropertyAll(Size(0, 52)),
+      padding: const WidgetStatePropertyAll(
+        EdgeInsets.symmetric(horizontal: 20, vertical: 14),
+      ),
+      textStyle: WidgetStatePropertyAll(theme.textTheme.titleMedium),
+      shape: const WidgetStatePropertyAll(StadiumBorder()),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
+    final style = _style(context);
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
       child: Row(
         children: [
           if (step > 0)
-            Flexible(
+            Expanded(
               child: OutlinedButton.icon(
                 key: const ValueKey('wizard-back'),
+                style: style,
                 onPressed: saving ? null : onBack,
                 icon: const Icon(Icons.arrow_back_rounded),
                 label: const Text(
@@ -768,43 +797,41 @@ class _BottomBar extends StatelessWidget {
                   overflow: TextOverflow.ellipsis,
                 ),
               ),
-            ),
-          const SizedBox(width: 12),
-          const Spacer(),
-          if (isLast)
-            Flexible(
-              flex: 2,
-              child: FilledButton.icon(
-                key: const ValueKey('wizard-finish'),
-                onPressed: canGoNext ? onNext : null,
-                icon: saving
-                    ? const SizedBox.square(
-                        dimension: 18,
-                        child: CircularProgressIndicator(strokeWidth: 2),
-                      )
-                    : const Icon(Icons.check_rounded),
-                label: const Text(
-                  'Create goal',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ),
             )
           else
-            Flexible(
-              flex: 2,
-              child: FilledButton.icon(
-                key: const ValueKey('wizard-next'),
-                onPressed: canGoNext ? onNext : null,
-                iconAlignment: IconAlignment.end,
-                icon: const Icon(Icons.arrow_forward_rounded),
-                label: Text(
-                  nextLabel,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ),
-            ),
+            const Spacer(),
+          const SizedBox(width: 12),
+          Expanded(
+            child: isLast
+                ? FilledButton.icon(
+                    key: const ValueKey('wizard-finish'),
+                    style: style,
+                    onPressed: canGoNext ? onNext : null,
+                    icon: saving
+                        ? const SizedBox.square(
+                            dimension: 18,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          )
+                        : const Icon(Icons.check_rounded),
+                    label: const Text(
+                      'Create goal',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  )
+                : FilledButton.icon(
+                    key: const ValueKey('wizard-next'),
+                    style: style,
+                    onPressed: canGoNext ? onNext : null,
+                    iconAlignment: IconAlignment.end,
+                    icon: const Icon(Icons.arrow_forward_rounded),
+                    label: Text(
+                      nextLabel,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+          ),
         ],
       ),
     );
