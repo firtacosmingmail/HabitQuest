@@ -5,6 +5,7 @@ import 'package:habit_quest/data/models/habit.dart';
 import 'package:habit_quest/data/repositories/in_memory_habit_repository.dart';
 import 'package:habit_quest/data/sync/string_store.dart';
 import 'package:habit_quest/domain/habit_service.dart';
+import 'package:habit_quest/features/notifications/notification_taps.dart';
 import 'package:habit_quest/features/notifications/notifications_controller.dart';
 import 'package:habit_quest/features/notifications/reminder_ids.dart';
 import 'package:habit_quest/features/notifications/scheduler/fake_notification_scheduler.dart';
@@ -254,6 +255,45 @@ void main() {
       );
       expect(store.value, ProjectNotificationSettings.allOn);
     });
+  });
+
+  test('focus timer: leads and Start focus are scheduled; turning leads off '
+      'cancels only them', () async {
+    final focused = ProjectNotificationsController(
+      scheduler: scheduler,
+      data: repo.getData,
+      settings: () => settings.value,
+      triggers: settings.changes,
+      now: () => now,
+      focusTimer: true,
+    );
+    addTearDown(focused.dispose);
+    await focused.start();
+    final starts = scheduler.pending.values
+        .where((r) => r.category == kStartFocusCategory)
+        .toList();
+    expect(starts.map((r) => r.habitId), {
+      'project:p1|a1|2026-11-16',
+      'project:p1|a1|2026-11-23',
+    });
+    expect(
+      scheduler.pending.values.map((r) => r.firstFire),
+      containsAll([
+        DateTime(2026, 11, 16, 9, 45),
+        DateTime(2026, 11, 23, 9, 45),
+      ]),
+    );
+    // 2 starts + 2 leads + 3 deadline reminders.
+    expect(scheduler.pending, hasLength(7));
+
+    await settings.update(settings.value.copyWith(workSplitLeads: false));
+    await Future<void>.delayed(Duration.zero);
+    await focused.idle;
+    expect(scheduler.pending, hasLength(5));
+    expect(
+      scheduler.pending.values.where((r) => r.firstFire.minute == 45),
+      isEmpty,
+    );
   });
 }
 
