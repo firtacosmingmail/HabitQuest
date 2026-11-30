@@ -1,6 +1,6 @@
 /// The kinds of entities that sync.
 ///
-/// The projects kinds (`project` … `sessionMark`) are recorded by
+/// The projects kinds (`project` … `focusSession`) are recorded by
 /// `CachedProjectRepository` (given the queue in `main.dart`) and pushed /
 /// pulled by `SyncEngine` like habits (README "Sync").
 enum SyncEntityType {
@@ -18,6 +18,9 @@ enum SyncEntityType {
   /// entries to [timeBlock] before the queue is loaded.
   consistentAction,
   sessionMark,
+
+  /// A focus timer run (`FocusSession`, docs/FOCUS.md).
+  focusSession,
 }
 
 /// Receives "this entity changed locally" notes from the repositories, so

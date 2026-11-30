@@ -1,3 +1,4 @@
+import '../../focus/models/focus_session.dart';
 import '../data/project_repository.dart';
 import '../models/consistent_action.dart';
 import '../models/goal.dart';
@@ -11,8 +12,10 @@ enum ProjectChangeType { created, updated, archived, unarchived, deleted }
 /// Emitted by `ProjectService` after a project, goal, plan task, time block
 /// or consistent action was persisted (like `HabitChangeEvent`).
 ///
-/// [kind] is never [ProjectEntityKind.sessionMark] (attendance has its own
-/// `SessionAttendanceEvent`). `archived` / `unarchived` only occur for
+/// Local events never have [kind] [ProjectEntityKind.sessionMark]
+/// (attendance has its own `SessionAttendanceEvent`) or
+/// [ProjectEntityKind.focusSession] (`FocusService.events`); both appear
+/// only on `ProjectService.remoteChanges`. `archived` / `unarchived` only occur for
 /// projects. Deleting a parent emits one `deleted` event per deleted
 /// record (children first, the parent last).
 class ProjectChangeEvent {
@@ -40,6 +43,7 @@ class ProjectChangeEvent {
         TimeBlock r => r.id,
         ConsistentAction r => r.id,
         SessionMark r => r.key,
+        FocusSession r => r.id,
         _ => throw StateError('Unexpected record $record'),
       };
 
@@ -48,6 +52,8 @@ class ProjectChangeEvent {
   PlanTask? get planTask => record is PlanTask ? record as PlanTask : null;
   TimeBlock? get timeBlock =>
       record is TimeBlock ? record as TimeBlock : null;
+  FocusSession? get focusSession =>
+      record is FocusSession ? record as FocusSession : null;
   ConsistentAction? get consistentAction =>
       record is ConsistentAction ? record as ConsistentAction : null;
 

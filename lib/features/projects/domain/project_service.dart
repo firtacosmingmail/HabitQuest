@@ -519,6 +519,10 @@ class ProjectService {
       for (final m in records.sessionMarks)
         m.key: _repository.getSessionMarkRecord(m.timeBlockId, m.date),
     };
+    final focusBefore = {
+      for (final f in records.focusSessions)
+        f.id: _repository.getFocusSessionRecord(f.id),
+    };
     await _repository.applyRemote(records);
     void announce(ProjectEntityKind kind, String id, Object record,
         bool deleted, Object? previous) {
@@ -572,6 +576,18 @@ class ProjectService {
           record: m,
           previous: previous));
     }
+    for (final f in records.focusSessions) {
+      final previous = focusBefore[f.id];
+      _remoteChanges.add(ProjectChangeEvent(
+          type: f.isDeleted
+              ? ProjectChangeType.deleted
+              : (previous == null
+                  ? ProjectChangeType.created
+                  : ProjectChangeType.updated),
+          kind: ProjectEntityKind.focusSession,
+          record: f,
+          previous: previous));
+    }
   }
 
   /// Wipes every local projects record (account switch / deletion).
@@ -579,6 +595,7 @@ class ProjectService {
   /// cancelled.
   Future<void> clearLocalData() async {
     final d = data;
+    final focus = _repository.getAllFocusSessionRecords();
     await _repository.clearAll();
     void gone(ProjectEntityKind kind, Iterable<Object> records) {
       for (final r in records) {
@@ -587,6 +604,7 @@ class ProjectService {
       }
     }
 
+    gone(ProjectEntityKind.focusSession, focus);
     gone(ProjectEntityKind.timeBlock, d.timeBlocks);
     gone(ProjectEntityKind.consistentAction, d.consistentActions);
     gone(ProjectEntityKind.planTask, d.planTasks);

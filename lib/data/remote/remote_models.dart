@@ -271,16 +271,18 @@ bool _jsonEquals(Object? a, Object? b) {
   return a == b;
 }
 
-/// The six Projects Edge Functions (`supabase/API.md` "Projects"), in
+/// The seven Projects Edge Functions (`supabase/API.md` "Projects"), in
 /// parent-first push order: project, then goals and time blocks, then
-/// their children (plan tasks, consistent actions, session marks).
+/// their children (plan tasks, consistent actions, session marks, focus
+/// sessions).
 enum ProjectResource {
   projects('projects'),
   goals('goals'),
   timeBlocks('time-blocks'),
   planTasks('plan-tasks'),
   consistentActions('consistent-actions'),
-  sessionMarks('session-marks');
+  sessionMarks('session-marks'),
+  focusSessions('focus-sessions');
 
   const ProjectResource(this.function);
 
@@ -292,7 +294,7 @@ enum ProjectResource {
     projects => null,
     goals || timeBlocks => 'projectId',
     planTasks || consistentActions => 'goalId',
-    sessionMarks => 'timeBlockId',
+    sessionMarks || focusSessions => 'timeBlockId',
   };
 
   /// The resource the parent lives in (`null` for projects).
@@ -300,7 +302,7 @@ enum ProjectResource {
     projects => null,
     goals || timeBlocks => projects,
     planTasks || consistentActions => goals,
-    sessionMarks => timeBlocks,
+    sessionMarks || focusSessions => timeBlocks,
   };
 }
 

@@ -2,6 +2,7 @@ import 'dart:async';
 
 import '../../../data/repositories/watch.dart';
 import '../../../data/sync/change_recorder.dart';
+import '../../focus/models/focus_session.dart';
 import '../models/consistent_action.dart';
 import '../models/goal.dart';
 import '../models/plan_task.dart';
@@ -10,14 +11,16 @@ import '../models/projects_data.dart';
 import '../models/session_mark.dart';
 import '../models/time_block.dart';
 
-/// The six stored projects record kinds.
+/// The seven stored projects record kinds (focus sessions included: they
+/// hang off a time block and sync like session marks).
 enum ProjectEntityKind {
   project(SyncEntityType.project),
   goal(SyncEntityType.goal),
   planTask(SyncEntityType.planTask),
   timeBlock(SyncEntityType.timeBlock),
   consistentAction(SyncEntityType.consistentAction),
-  sessionMark(SyncEntityType.sessionMark);
+  sessionMark(SyncEntityType.sessionMark),
+  focusSession(SyncEntityType.focusSession);
 
   const ProjectEntityKind(this.syncType);
 
@@ -33,6 +36,7 @@ class ProjectRecords {
   final List<TimeBlock> timeBlocks;
   final List<ConsistentAction> consistentActions;
   final List<SessionMark> sessionMarks;
+  final List<FocusSession> focusSessions;
 
   const ProjectRecords({
     this.projects = const [],
@@ -41,6 +45,7 @@ class ProjectRecords {
     this.timeBlocks = const [],
     this.consistentActions = const [],
     this.sessionMarks = const [],
+    this.focusSessions = const [],
   });
 
   bool get isEmpty =>
@@ -49,7 +54,8 @@ class ProjectRecords {
       planTasks.isEmpty &&
       timeBlocks.isEmpty &&
       consistentActions.isEmpty &&
-      sessionMarks.isEmpty;
+      sessionMarks.isEmpty &&
+      focusSessions.isEmpty;
 }
 
 /// Persistence boundary for projects, goals, plan tasks, time blocks,
@@ -76,6 +82,7 @@ abstract interface class ProjectRepository {
   List<TimeBlock> getAllTimeBlockRecords();
   List<ConsistentAction> getAllConsistentActionRecords();
   List<SessionMark> getAllSessionMarkRecords();
+  List<FocusSession> getAllFocusSessionRecords();
 
   /// Single records, tombstones included (`null` if unknown).
   Project? getProjectRecord(String id);
@@ -84,6 +91,7 @@ abstract interface class ProjectRepository {
   TimeBlock? getTimeBlockRecord(String id);
   ConsistentAction? getConsistentActionRecord(String id);
   SessionMark? getSessionMarkRecord(String timeBlockId, DateTime date);
+  FocusSession? getFocusSessionRecord(String id);
 
   /// Local write: inserts or replaces [records] (keyed by id / mark key)
   /// in one batch, records each one for sync, then emits once. The caller
@@ -115,6 +123,7 @@ abstract class CachedProjectRepository implements ProjectRepository {
   final Map<String, TimeBlock> timeBlockRecords = {};
   final Map<String, ConsistentAction> consistentActionRecords = {};
   final Map<String, SessionMark> sessionMarkRecords = {};
+  final Map<String, FocusSession> focusSessionRecords = {};
 
   final _changes = StreamController<void>.broadcast(sync: true);
   ProjectsData? _cache;
@@ -149,6 +158,9 @@ abstract class CachedProjectRepository implements ProjectRepository {
     for (final m in r.sessionMarks) {
       sessionMarkRecords[m.key] = m;
     }
+    for (final f in r.focusSessions) {
+      focusSessionRecords[f.id] = f;
+    }
     _cache = null;
   }
 
@@ -180,6 +192,9 @@ abstract class CachedProjectRepository implements ProjectRepository {
   @override
   List<SessionMark> getAllSessionMarkRecords() =>
       sessionMarkRecords.values.toList();
+  @override
+  List<FocusSession> getAllFocusSessionRecords() =>
+      focusSessionRecords.values.toList();
 
   @override
   Project? getProjectRecord(String id) => projectRecords[id];
@@ -195,6 +210,8 @@ abstract class CachedProjectRepository implements ProjectRepository {
   @override
   SessionMark? getSessionMarkRecord(String timeBlockId, DateTime date) =>
       sessionMarkRecords[SessionMark.keyFor(timeBlockId, date)];
+  @override
+  FocusSession? getFocusSessionRecord(String id) => focusSessionRecords[id];
 
   @override
   Future<void> save(ProjectRecords records) async {
@@ -240,6 +257,10 @@ abstract class CachedProjectRepository implements ProjectRepository {
       await persist(ProjectEntityKind.sessionMark,
           {for (final x in r.sessionMarks) x.key: x.toJson()});
     }
+    if (r.focusSessions.isNotEmpty) {
+      await persist(ProjectEntityKind.focusSession,
+          {for (final x in r.focusSessions) x.id: x.toJson()});
+    }
     _changed();
   }
 
@@ -262,6 +283,9 @@ abstract class CachedProjectRepository implements ProjectRepository {
     for (final x in r.sessionMarks) {
       yield (ProjectEntityKind.sessionMark, x.key);
     }
+    for (final x in r.focusSessions) {
+      yield (ProjectEntityKind.focusSession, x.id);
+    }
   }
 
   @override
@@ -272,6 +296,7 @@ abstract class CachedProjectRepository implements ProjectRepository {
     timeBlockRecords.clear();
     consistentActionRecords.clear();
     sessionMarkRecords.clear();
+    focusSessionRecords.clear();
     await clearStorage();
     _changed();
   }
