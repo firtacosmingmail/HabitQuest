@@ -309,7 +309,7 @@ signs in again with the new password right after the `204`.
 
 Body: `{ "confirm": "DELETE" }` (exactly; anything else → `400 invalid_input`).
 
-- `204`: the caller's `focus_sessions`, `session_marks`, `plan_tasks`, `consistent_actions`,
+- `204`: the caller's `focus_sessions`, `goal_profiles`, `session_marks`, `plan_tasks`, `consistent_actions`,
   `time_blocks`, `goals`, `projects`, `check_ins`, `habits`, `game_state` and
   `profiles`
   rows are deleted (with their JWT, RLS, children first), then the auth user with
@@ -323,20 +323,22 @@ Body: `{ "confirm": "DELETE" }` (exactly; anything else → `400 invalid_input`)
 ## Projects
 
 The Projects feature (`docs/PROJECTS.md` is the data contract: field
-meanings, recurrence and overlap rules). Seven functions, one per entity,
+meanings, recurrence and overlap rules). Eight functions, one per entity,
 with **exactly the semantics of `habits` / `check-ins`**: same routes, LWW,
 tombstones, batch, delta pull and cursor, CORS, error shape and `401
 unauthorized` contract (JWT checked in code with `auth.getUser`). Tables:
 `projects`, `goals`, `time_blocks`, `plan_tasks`, `consistent_actions`,
-`session_marks`, `focus_sessions` (`migrations/20261114120000_projects.sql`,
+`session_marks`, `focus_sessions`, `goal_profiles` (`migrations/20261114120000_projects.sql`,
 reworked by `migrations/20261127120000_goals_time_blocks.sql`;
-`focus_sessions` from `migrations/20261201120000_focus_sessions.sql`), RLS per `auth.uid()`, LWW
+`focus_sessions` from `migrations/20261201120000_focus_sessions.sql`;
+`goal_profiles` from `migrations/20261203120000_goal_profiles.sql`), RLS per `auth.uid()`, LWW
 SQL functions `upsert_<entity>`, `upsert_<entities>`, `soft_delete_<entity>`,
 `pull_<entities>` (SECURITY INVOKER).
 
 ```
 Project ─┬─ Goal ─┬─ PlanTask
-         │        └─ ConsistentAction   (text items)
+         │        ├─ ConsistentAction   (text items)
+         │        └─ GoalProfile        (onboarding answers)
          └─ TimeBlock ─┬─ SessionMark   (recurring blocks of time)
                        └─ FocusSession  (focus timer runs)
 ```
@@ -350,6 +352,7 @@ Project ─┬─ Goal ─┬─ PlanTask
 | `consistent-actions` | ConsistentAction | UUID | `?goalId=<uuid>` |
 | `session-marks` | SessionMark | `<timeBlockId>\|<yyyy-MM-dd>` | `?timeBlockId=<uuid>` |
 | `focus-sessions` | FocusSession | UUID | `?timeBlockId=<uuid>` |
+| `goal-profiles` | GoalProfile | UUID | `?goalId=<uuid>` |
 
 **Rework of 2026-11-27 (breaking).** `targets` was renamed `goals` (the
 function `/targets` is **removed**: old app builds calling it get `404`);
@@ -388,12 +391,12 @@ Routes, for each function `<f>` (see [Function `habits`](#function-habits)):
   UTC timestamps with milliseconds, `yyyy-MM-dd` dates, `HH:mm` times,
   `null` fields sent as `null`), plus the derived `id` on session marks.
 - **Parent before child.** A goal or a time block needs its project on the
-  server, a plan task or consistent action its goal, a session mark its time
+  server, a plan task, consistent action or goal profile its goal, a session mark its time
   block (a tombstoned parent counts). Otherwise `409 parent_not_found`, with
   a message such as "The project of this time block does not exist on the
   server; push the project first" (a batch is one transaction: nothing is
   written). Push projects → goals and time blocks → plan tasks, consistent
-  actions, session marks and focus sessions. A focus session needs its time
+  actions, session marks, focus sessions and goal profiles. A focus session needs its time
   block.
 - The server does **not** cascade soft deletes: the app tombstones the
   children itself (`docs/PROJECTS.md`) and pushes every tombstone. Hard
@@ -533,6 +536,36 @@ on delete cascade).
   a newer `updatedAt` (LWW); `DELETE` tombstones it.
 - One active session per account is enforced by the app, not the server (two
   devices may sync two active sessions; the client shows the newest).
+
+### GoalProfile (`goal-profiles`)
+
+The onboarding wizard's answers about one goal (steps 3 and 4: what usually
+gets in the way, what would help). **Personal data**: only its owner can read
+it (RLS), it is deleted by `account-delete` and with the auth user, and the
+app tombstones it together with its goal. Routes as above
+(`/goal-profiles`, `/goal-profiles/<uuid>`, `/goal-profiles/batch`), list
+filter `?goalId=<uuid>`. Table `goal_profiles` (primary key `(user_id, id)`,
+foreign key `(user_id, goal_id)` → `goals`, on delete cascade).
+
+```json
+{ "id": "a0c5…", "goalId": "c41a…", "goalType": "creative",
+  "obstacles": ["no_time", "distractions"], "obstacleNote": "Evenings with the kids",
+  "helps": ["shorter_blocks"],
+  "createdAt": "…Z", "updatedAt": "…Z", "deletedAt": null }
+```
+
+- `goalId`: UUID, required (`409 parent_not_found` if the goal is not on the
+  server).
+- `goalType`: an option id or `null` (default when missing).
+- `obstacles`, `helps`: arrays of option ids, `[]` when missing or `null`; at
+  most 12 each, no repeats.
+- An option id is a short snake_case word (`^[a-z][a-z0-9_]{0,39}$`). The
+  server checks the shape only, not a fixed list: the app owns the list
+  (`lib/features/onboarding/domain/onboarding_options.dart`), so newer apps
+  can add options without a migration.
+- `obstacleNote`: the only free text; `null` (default) or a non-blank string
+  of at most 500 characters.
+- Any violation → `400 invalid_input` (the table has the same checks).
 
 ## Quotes
 

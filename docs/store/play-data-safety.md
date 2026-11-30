@@ -31,7 +31,7 @@ sharing). "Ephemeral" = No unless stated.
 | Personal info → **Email address** | Yes | No | Required | App functionality, Account management | Sign-up / Google / Apple sign-in |
 | Personal info → **Name** | Yes | No | Optional (email sign-up); provided by Google/Apple | App functionality, Account management | Display name on Profile |
 | Personal info → **User IDs** | Yes | No | Required | App functionality, Account management | Supabase user id |
-| App activity → **Other user-generated content** | Yes | No | Required | App functionality | Habits (name, emoji, colour, schedule, reminder time) synced to your account |
+| App activity → **Other user-generated content** | Yes | No | Required | App functionality | Habits (name, emoji, colour, schedule, reminder time) synced to your account; goal setup answers (kind of goal, chosen obstacles and helps, optional note) from the guided setup (`goal_profiles`, deleted with the goal and the account) |
 | App activity → **Other actions** | Yes | No | Required | App functionality | Check-ins, game state (XP, level, achievements), quote loves |
 | App activity → **App interactions** | Yes | **Yes** (Google, ads) | Required | Advertising or marketing, Analytics, Fraud prevention/security | AdMob SDK: ad impressions/taps, app launches |
 | Location → **Approximate location** | Yes | **Yes** (Google, ads) | Required | Advertising or marketing, Analytics, Fraud prevention/security | AdMob SDK derives it from the IP address |

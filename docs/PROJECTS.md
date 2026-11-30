@@ -73,12 +73,14 @@ The tree:
 
 ```
 Project ─┬─ Goal ─┬─ PlanTask
-         │        └─ ConsistentAction
+         │        ├─ ConsistentAction
+         │        └─ GoalProfile        (onboarding answers)
          └─ TimeBlock ── SessionMark
 ```
 
 Deleting a parent tombstones its children in the same write (project →
-goals → plan tasks + consistent actions; project → time blocks). Visibility
+goals → plan tasks + consistent actions + goal profiles; project → time
+blocks). Visibility
 also cascades on read: a record whose parent (or grand-parent) is deleted or
 unknown is hidden even if its own `deletedAt` is `null` (so a remote parent
 tombstone that arrives before its children is enough). Session marks are
@@ -167,6 +169,25 @@ only by `FocusService`; finishing one that meets the attended rule calls
 `setSessionAttended`. Full contract, service API, routes and events:
 [docs/FOCUS.md](FOCUS.md).
 
+### GoalProfile (onboarding answers)
+
+The onboarding wizard's answers about one goal (steps 3 and 4). Personal
+data; see "Onboarding" below for what is stored and why. Model:
+`lib/features/onboarding/models/goal_profile.dart`.
+
+| Field | Type | Notes |
+|---|---|---|
+| `goalId` | UUID | The goal. Tombstoned with it (`deleteGoal`, `deleteProject`). |
+| `goalType` | option id or `null` | Step 1's kind of goal (`creative`, `learning`, …). |
+| `obstacles` | option ids | Step 3, "What usually gets in the way?" (any number). |
+| `obstacleNote` | string or `null` | Step 3's optional free text, trimmed, max 500. |
+| `helps` | option ids | Step 4, "What would help?" (any number). |
+
+Option ids are stable snake_case words (`onboarding_options.dart`), never
+the label; unknown ids (a newer app's) are kept. Written only by
+`ProjectService.createPlanFromWizard`; read with `goalProfileOf(goalId)`.
+Not part of `ProjectsData` (no screen shows it yet; the later review will).
+
 ## JSON shape (storage and sync contract)
 
 The local Hive JSON (`toJson()` / `fromJson()`) **is** the wire shape:
@@ -207,6 +228,11 @@ camelCase keys, timestamps as ISO-8601 UTC strings with `Z`
 // SessionMark
 { "timeBlockId": "5f3c…", "date": "2026-11-16", "attended": true,
   "updatedAt": "…Z", "deletedAt": null }
+
+// GoalProfile
+{ "id": "a0c5…", "goalId": "c41a…", "goalType": "creative",
+  "obstacles": ["no_time"], "obstacleNote": null, "helps": ["shorter_blocks"],
+  "createdAt": "…Z", "updatedAt": "…Z", "deletedAt": null }
 ```
 
 Backend (`supabase/migrations/20261127120000_goals_time_blocks.sql`,
@@ -222,7 +248,10 @@ may contain a clash, which the client tolerates: see "Overlap").
 Edge Functions, in parent-first push order: `projects`, `goals`
 (`?projectId=`), `time-blocks` (`?projectId=`), `plan-tasks` (`?goalId=`),
 `consistent-actions` (`?goalId=`), `session-marks` (`?timeBlockId=`, path id
-`<timeBlockId>|<date>`). The old `targets` function is removed.
+`<timeBlockId>|<date>`), `focus-sessions` (`?timeBlockId=`), `goal-profiles`
+(`?goalId=`, table `goal_profiles`,
+`supabase/migrations/20261203120000_goal_profiles.sql`). The old `targets`
+function is removed.
 
 ## Recurrence rules (sessions)
 
@@ -423,7 +452,7 @@ stays consistent").
 
 ## Storage
 
-`HiveProjectRepository`: seven `Box<String>` boxes of JSON, no adapters.
+`HiveProjectRepository`: one `Box<String>` of JSON per kind, no adapters.
 
 | Box | Key | Value |
 |---|---|---|
@@ -434,6 +463,7 @@ stays consistent").
 | `project_consistent_actions` | `id` | `ConsistentAction` |
 | `project_session_marks` | `timeBlockId\|yyyy-MM-dd` | `SessionMark` |
 | `focus_sessions` | `id` | `FocusSession` (docs/FOCUS.md) |
+| `goal_profiles` | `id` | `GoalProfile` |
 | `projects_meta` | `schemaVersion` | `"2"` (local schema marker) |
 
 Tombstones are stored. Unreadable entries are skipped (logged). All
@@ -477,9 +507,9 @@ Wired like habits (README "Sync"):
 
 * `main.dart` opens `HiveProjectRepository.open(recorder: queue)`, so every
   local write is queued (ids; session marks by key `timeBlockId|yyyy-MM-dd`).
-* `SyncEngine` pushes the seven kinds parent-first (`ProjectResource` order:
+* `SyncEngine` pushes every kind parent-first (`ProjectResource` order:
   projects → goals, time blocks → plan tasks, consistent actions, session
-  marks, focus sessions) through the Projects Edge Functions (`HabitQuestApi.*ProjectRecord*`),
+  marks, focus sessions, goal profiles) through the Projects Edge Functions (`HabitQuestApi.*ProjectRecord*`),
   pulls each since its own cursor (`<function>Cursor:<userId>` in
   `sync_meta`), resolves LWW against `get*Record()` and applies the winners
   with `ProjectService.applyRemote(ProjectRecords(...))`, which announces
@@ -488,6 +518,73 @@ Wired like habits (README "Sync"):
 * First sign-in claim records every `getAll*Records()` entry; an account
   switch and account deletion (`LocalDataWiper`) call
   `ProjectService.clearLocalData()`.
+
+## Onboarding (Phase 3, `FF_ONBOARDING`)
+
+`lib/features/onboarding/`, route `/welcome`. A new user answers a few
+questions and leaves with one project, one goal, its first tasks and a
+booked first week. Every user gets it, free.
+
+| Step | Question | Becomes |
+|---|---|---|
+| 1 | What do you want to finish? (kind of goal, the goal, optional project name) | Project name and goal title |
+| 2 | By when? (2 weeks / 1, 3, 6 months, or a date) | Goal deadline |
+| 3 | What usually gets in the way? (fixed choices, optional free text) | `GoalProfile.obstacles` / `obstacleNote` |
+| 4 | What would help? (fixed choices) | `GoalProfile.helps`; "Shorter sessions" makes 25 minutes the default length |
+| 5 | Which days, what part of the day, how long? | Weekly time blocks |
+| 6 | Your first steps (edit or accept) | Plan tasks |
+| 7 | Your first week | Confirmation, reminders permission, what Pro will add; then the project screen |
+
+* **When it opens.** After sign-in, `AppShell` opens it when
+  `onboardingNeededProvider` is true: the flag is on, the account has synced
+  at least once on this device (so an existing account on a new phone pulls
+  its projects first), it has never had a project (tombstones count) and it
+  has not finished the wizard on this device. Existing users with projects
+  never see it. "Finish later" closes it for this app run and keeps the
+  draft. "New project" offers it first ("Guided setup") and the name-only
+  dialog second; both open `/welcome?from=new`.
+* **Draft.** `OnboardingDraft` lives in `onboardingDraftProvider` (a Riverpod
+  notifier) and is saved to the hive box `onboarding` (key
+  `draft:<userId>`) on every change, so leaving the app mid-wizard loses
+  nothing. Device-local, never synced; deleted once the plan is written
+  (`done:<userId>` is then set).
+* **Step 5** proposes blocks with `proposeBlocks` (`domain/block_proposal.dart`),
+  which runs every candidate through `findTimeBlockClashes`, the same
+  overlap check as `ProjectService`: each day starts at the part of the
+  day's usual time (morning 08:00, afternoon 14:00, evening 19:00) or the
+  nearest free start inside that part (15-minute steps, later first). A day
+  with no free start is shown with what is in the way, and Next stays off
+  until the user changes the days, part of the day or length.
+* **Step 6** (no AI in this phase): three starter tasks from
+  `starterTaskTemplates`, chosen by the kind of goal, all editable. Phase 6
+  will add one free AI breakdown and keep these as the offline fallback.
+* **The write.** Everything goes through
+  `ProjectService.createPlanFromWizard` in ONE repository write (project,
+  goal, tasks, blocks, goal profile), checked for clashes first (with the
+  existing blocks and between the new ones), then one `created` event per
+  record, so sync, notifications and the game engine behave as for records
+  made by hand.
+* **Notification permission.** The last step explains the two reminders (15
+  minutes before a block; at its start with "Start focus") and asks for the
+  permission there. Once asked (granted or "Not now"), the hive key
+  `permissionHandled` stops `ProjectNotificationsController` from asking on
+  its own. Accounts that never went through the wizard keep the old path:
+  asked when the first reminder is scheduled.
+* **Pro.** The last step says what Pro will add (an AI breakdown, a weekly
+  review). No price and no payment step.
+
+### What is stored (privacy)
+
+The answers of steps 3 and 4 are personal. They are offered as fixed
+choices first; the only free text (step 3's "Anything else?") is optional.
+Stored, on the device and in the user's account (`goal_profiles`, synced,
+RLS per user): the kind of goal, the chosen obstacle and help option ids,
+and the optional note. Used only to set up the plan now and, later, by the
+review. Deleted with the goal (tombstone) and by account deletion. The draft
+(all the wizard's answers before the plan is created) stays on the device.
+The store drafts (`docs/store/play-data-safety.md`,
+`docs/store/app-store-privacy.md`) and the privacy policy draft
+(`confirm-pages/privacy.html`) list it.
 
 ## Habits for a goal (Phase 4, `FF_GOAL_HABITS`)
 

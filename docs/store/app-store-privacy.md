@@ -14,7 +14,7 @@ across other companies' apps/sites (needs the ATT prompt, which the app shows).
 |---|---|---|---|---|
 | Contact Info → **Email Address** | App Functionality | **Yes** | No | Account (email, Google, Apple; may be an Apple private relay address) |
 | Contact Info → **Name** | App Functionality | **Yes** | No | Display name (Profile), from sign-up / Google / Apple |
-| User Content → **Other User Content** | App Functionality | **Yes** | No | Habits (name, emoji, colour, schedule, reminder time) synced to the account |
+| User Content → **Other User Content** | App Functionality | **Yes** | No | Habits (name, emoji, colour, schedule, reminder time) synced to the account; goal setup answers (kind of goal, chosen obstacles and helps, optional note) from the guided setup |
 | Identifiers → **User ID** | App Functionality | **Yes** | No | Supabase account id |
 | Identifiers → **Device ID** | Third-Party Advertising, Analytics | No | **Yes** | IDFA (only if the user allows tracking) / IDFV, AdMob SDK |
 | Usage Data → **Product Interaction** | App Functionality (our sync); Third-Party Advertising, Analytics (AdMob) | **Yes** for our data; No for AdMob | No for our data; **Yes** for AdMob | Check-ins, game state, quote loves (ours); app launches/taps (AdMob) |
