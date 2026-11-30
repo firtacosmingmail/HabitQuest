@@ -4,13 +4,15 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/config/feature_flags.dart';
 import '../ads/ad_privacy_settings.dart';
+import '../export/ui/export_plan_section.dart';
 import '../notifications/notifications_providers.dart';
 import '../notifications/scheduler/notification_scheduler.dart';
 import '../projects/notifications/project_notification_settings.dart';
 import '../projects/notifications/project_notifications_providers.dart';
 
-/// App settings (reached from Profile): the Projects notification toggles
-/// and, when Google UMP asks for one, the ad privacy choices entry.
+/// App settings (reached from Profile): the Projects notification toggles,
+/// "Export my plan" (docs/EXPORT.md) and, when Google UMP asks for one, the
+/// ad privacy choices entry.
 /// Stored on this device only; turning one off cancels its pending
 /// notifications at once.
 ///
@@ -169,6 +171,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               ],
             ),
           ),
+          const ExportPlanSection(),
           const AdPrivacySettings(),
         ],
       ),
