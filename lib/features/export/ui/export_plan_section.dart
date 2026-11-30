@@ -30,8 +30,8 @@ class _ExportPlanSectionState extends ConsumerState<ExportPlanSection> {
           const SnackBar(content: Text('Your plan was downloaded.')),
         );
       }
-    } catch (e, st) {
-      debugPrint('Export failed: $e\n$st');
+    } catch (e) {
+      debugPrint('Export failed: $e');
       messenger.showSnackBar(
         const SnackBar(
           key: ValueKey('settings-export-error'),
