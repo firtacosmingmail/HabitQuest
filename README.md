@@ -779,8 +779,11 @@ behind a confirmation.
   blocks, goals, projects, check-ins, habits, game state and profile, then
   the auth user (`USER_TABLES` in
   `supabase/functions/_shared/supabase_account.ts`; the three Release A
-  tables only once that backend is deployed). The dialog's wording still
-  talks about habits, XP and achievements only. The app then wipes everything it keeps on the
+  tables only once that backend is deployed). Saved quotes (`quote_loves`)
+  are not in that list: they go with the auth user through their
+  `on delete cascade` foreign key. The dialog lists habits and check-ins,
+  projects and goals, plans and time blocks, focus sessions, setup answers
+  and saved quotes. The app then wipes everything it keeps on the
   device (habits, check-ins, game state, sync queue, sync cursors and the
   owner marker), cancels scheduled reminders, clears the session and shows
   "Your account was deleted" on the login screen. Offline, the dialog says

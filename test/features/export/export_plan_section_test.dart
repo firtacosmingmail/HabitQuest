@@ -93,4 +93,36 @@ void main() {
       await tester.pumpAndSettle(const Duration(seconds: 5));
     });
   });
+
+  testWidgets('Profile → Settings reaches "Export my plan"', (tester) async {
+    tester.view.physicalSize = const Size(420, 1600);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final delivery = FakeDelivery();
+    await pumpHabitQuestApp(
+      tester,
+      initialLocation: '/profile',
+      projectRepository: InMemoryProjectRepository(
+        seed: fixtureProjectRecords(),
+      ),
+      overrides: [exportDeliveryProvider.overrideWithValue(delivery)],
+    );
+    final row = find.byKey(const ValueKey('profile-settings'));
+    await tester.scrollUntilVisible(row, 200);
+    expect(
+      find.descendant(of: row, matching: find.text('Settings')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: row, matching: find.textContaining('Export my plan')),
+      findsOneWidget,
+    );
+    await tester.tap(row);
+    await tester.pumpAndSettle();
+    final tile = find.byKey(const ValueKey('settings-export'));
+    await tester.scrollUntilVisible(tile, 200);
+    await tester.tap(tile);
+    await tester.pumpAndSettle();
+    expect(delivery.deliveries.single, hasLength(2));
+  });
 }

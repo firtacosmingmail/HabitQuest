@@ -73,5 +73,5 @@ goal,planner,focus,timer,time blocking,reminder,habit,productivity,schedule,rout
 ## TestFlight "What to Test" (internal)
 
 ```
-Perseveo now helps you finish one goal. Please try: the guided setup on a new account, the reminder 15 minutes before a block and the "Start focus" action at its start, the focus timer (also after closing the app) and the Focus widget, the Week tab, and the sheet that appears when a block went by (Move it / Do 10 minutes now / Let it go). Export my plan (Profile → Notifications → Your data) should open the share sheet.
+Perseveo now helps you finish one goal. Please try: the guided setup on a new account, the reminder 15 minutes before a block and the "Start focus" action at its start, the focus timer (also after closing the app) and the Focus widget, the Week tab, and the sheet that appears when a block went by (Move it / Do 10 minutes now / Let it go). Export my plan (Profile → Settings → Your data) should open the share sheet.
 ```

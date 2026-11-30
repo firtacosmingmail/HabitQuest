@@ -120,5 +120,5 @@ access* choose *All or some functionality is restricted* and add:
 ## Alpha release notes (en-US, ≤500)
 
 ```
-Perseveo now helps you finish one goal. Please try: the guided setup on a new account, the reminder 15 minutes before a block and the "Start focus" button at its start, the focus timer (also with the app closed) and its widget, the Week tab, and the sheet that appears when a block went by. Export my plan (Profile → Notifications → Your data) should open the share sheet. Tell us what breaks or feels confusing!
+Perseveo now helps you finish one goal. Please try: the guided setup on a new account, the reminder 15 minutes before a block and the "Start focus" button at its start, the focus timer (also with the app closed) and its widget, the Week tab, and the sheet that appears when a block went by. Export my plan (Profile → Settings → Your data) should open the share sheet. Tell us what breaks or feels confusing!
 ```

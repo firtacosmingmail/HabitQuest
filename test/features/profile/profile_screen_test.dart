@@ -355,6 +355,18 @@ void main() {
         find.byKey(const ValueKey('delete-account-dialog')),
         findsOneWidget,
       );
+      for (final line in [
+        'Delete your habits and check-ins',
+        'Delete your projects and goals',
+        'Delete your plans and time blocks',
+        'Delete your focus sessions',
+        'Delete your setup answers',
+        'Delete your saved quotes',
+      ]) {
+        expect(find.text(line), findsOneWidget);
+      }
+      expect(find.textContaining('XP'), findsNothing);
+      expect(find.textContaining('achievements'), findsNothing);
       FilledButton confirm() => tester.widget<FilledButton>(
         find.byKey(const ValueKey('confirm-delete-account')),
       );
