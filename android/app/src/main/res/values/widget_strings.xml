@@ -37,6 +37,19 @@
     <string name="widget_worksplit_config_today">Today\'s time blocks as a list, with deadlines. Works from 2×2.</string>
     <string name="widget_worksplit_config_week">Seven day columns with blocks placed by time. Best from 4×2.</string>
     <string name="widget_worksplit_config_month">A month grid with coloured dots per day. Best from 4×3.</string>
+    <!-- Focus widget -->
+    <string name="widget_focus_label">Focus</string>
+    <string name="widget_focus_description">Your focus timer counting down, or your next time block.</string>
+    <string name="widget_focus_title">Focus</string>
+    <string name="widget_focus_next">Next block</string>
+    <string name="widget_focus_now">Now</string>
+    <string name="widget_focus_until">Until %1$s</string>
+    <string name="widget_focus_paused">Paused</string>
+    <string name="widget_focus_tomorrow">Tomorrow</string>
+    <string name="widget_focus_empty">No next block</string>
+    <string name="widget_focus_empty_hint">Plan a time block in a project to see it here.</string>
+    <string name="widget_focus_empty_hint_short">Plan a time block in a project.</string>
+    <string name="widget_focus_signed_out">Sign in to see your focus timer.</string>
     <!-- Shared -->
     <string name="widget_open_app">Open Perseveo</string>
 </resources>
