@@ -105,10 +105,11 @@ abstract final class WidgetConstants {
   /// opens the app). Append the habit id (URI-encoded).
   static const toggleUriPrefix = 'perseveo://widget/toggle?habitId=';
 
-  /// Opens the Quotes screen.
+  /// The retired Daily quote widget's old link (still sent by widgets
+  /// placed before the retirement): opens the Today tab, like [openUri].
   static const quotesUri = 'perseveo://quotes';
 
-  /// Opens the app on the Habits tab.
+  /// Opens the app on the Today tab.
   static const openUri = 'perseveo://open';
 
   /// Host of [quotesUri].
