@@ -17,9 +17,9 @@ enum SessionOverrideKind {
   skipped;
 
   static SessionOverrideKind parse(String s) => values.firstWhere(
-        (k) => k.name == s,
-        orElse: () => throw FormatException('Unknown override kind: $s'),
-      );
+    (k) => k.name == s,
+    orElse: () => throw FormatException('Unknown override kind: $s'),
+  );
 }
 
 /// A change to ONE session (one time block on one calendar day). Keyed like
@@ -55,10 +55,10 @@ class SessionOverride {
     this.endTime,
     required DateTime updatedAt,
     DateTime? deletedAt,
-  })  : date = dateOnly(date),
-        newDate = newDate == null ? null : dateOnly(newDate),
-        updatedAt = updatedAt.toUtc(),
-        deletedAt = deletedAt?.toUtc() {
+  }) : date = dateOnly(date),
+       newDate = newDate == null ? null : dateOnly(newDate),
+       updatedAt = updatedAt.toUtc(),
+       deletedAt = deletedAt?.toUtc() {
     if (kind == SessionOverrideKind.moved) {
       if (newDate == null || startTime == null || endTime == null) {
         throw ArgumentError('A move needs newDate, startTime and endTime');
@@ -79,16 +79,15 @@ class SessionOverride {
     required ClockTime startTime,
     required ClockTime endTime,
     required DateTime updatedAt,
-  }) =>
-      SessionOverride(
-        timeBlockId: timeBlockId,
-        date: date,
-        kind: SessionOverrideKind.moved,
-        newDate: newDate,
-        startTime: startTime,
-        endTime: endTime,
-        updatedAt: updatedAt,
-      );
+  }) => SessionOverride(
+    timeBlockId: timeBlockId,
+    date: date,
+    kind: SessionOverrideKind.moved,
+    newDate: newDate,
+    startTime: startTime,
+    endTime: endTime,
+    updatedAt: updatedAt,
+  );
 
   /// Storage / sync queue key: `timeBlockId|yyyy-MM-dd` (original day).
   static String keyFor(String timeBlockId, DateTime date) =>
@@ -105,28 +104,27 @@ class SessionOverride {
   SessionOverride copyWith({
     DateTime? updatedAt,
     DateTime? Function()? deletedAt,
-  }) =>
-      SessionOverride(
-        timeBlockId: timeBlockId,
-        date: date,
-        kind: kind,
-        newDate: newDate,
-        startTime: startTime,
-        endTime: endTime,
-        updatedAt: updatedAt ?? this.updatedAt,
-        deletedAt: deletedAt != null ? deletedAt() : this.deletedAt,
-      );
+  }) => SessionOverride(
+    timeBlockId: timeBlockId,
+    date: date,
+    kind: kind,
+    newDate: newDate,
+    startTime: startTime,
+    endTime: endTime,
+    updatedAt: updatedAt ?? this.updatedAt,
+    deletedAt: deletedAt != null ? deletedAt() : this.deletedAt,
+  );
 
   Map<String, dynamic> toJson() => {
-        'timeBlockId': timeBlockId,
-        'date': dateKey(date),
-        'kind': kind.name,
-        'newDate': newDate == null ? null : dateKey(newDate!),
-        'startTime': startTime?.toJson(),
-        'endTime': endTime?.toJson(),
-        'updatedAt': formatTimestamp(updatedAt),
-        'deletedAt': formatOptionalTimestamp(deletedAt),
-      };
+    'timeBlockId': timeBlockId,
+    'date': dateKey(date),
+    'kind': kind.name,
+    'newDate': newDate == null ? null : dateKey(newDate!),
+    'startTime': startTime?.toJson(),
+    'endTime': endTime?.toJson(),
+    'updatedAt': formatTimestamp(updatedAt),
+    'deletedAt': formatOptionalTimestamp(deletedAt),
+  };
 
   factory SessionOverride.fromJson(Map<String, dynamic> json) {
     final newDate = json['newDate'] as String?;
@@ -157,10 +155,19 @@ class SessionOverride {
       other.deletedAt == deletedAt;
 
   @override
-  int get hashCode => Object.hash(timeBlockId, date, kind, newDate, startTime,
-      endTime, updatedAt, deletedAt);
+  int get hashCode => Object.hash(
+    timeBlockId,
+    date,
+    kind,
+    newDate,
+    startTime,
+    endTime,
+    updatedAt,
+    deletedAt,
+  );
 
   @override
-  String toString() => 'SessionOverride($key, ${kind.name}'
+  String toString() =>
+      'SessionOverride($key, ${kind.name}'
       '${isMoved ? ' → ${dateKey(newDate!)} $startTime–$endTime' : ''})';
 }

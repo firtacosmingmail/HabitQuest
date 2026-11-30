@@ -58,7 +58,7 @@ class SessionSlot {
   final ClockTime end;
 
   SessionSlot({required DateTime date, required this.start, required this.end})
-      : date = dateOnly(date);
+    : date = dateOnly(date);
 
   DateTime get startAt => start.on(date);
 
@@ -102,8 +102,7 @@ List<SessionSlot> freeSlotsThisWeek(
   ClockTime dayStart = kSlotDayStart,
   ClockTime dayEnd = kSlotDayEnd,
 }) {
-  final length =
-      session.endTime.minutesOfDay - session.startTime.minutesOfDay;
+  final length = session.endTime.minutesOfDay - session.startTime.minutesOfDay;
   if (length <= 0 || count <= 0) return const [];
   final today = dateOnly(now);
   final sunday = endOfIsoWeek(today);
@@ -138,8 +137,9 @@ List<SessionSlot> freeSlotsThisWeek(
   for (final slots in perDay) {
     for (final s in slots) {
       if (chosen.length >= count) break;
-      final clash = chosen.any((c) =>
-          c.date == s.date && timesOverlap(c.start, c.end, s.start, s.end));
+      final clash = chosen.any(
+        (c) => c.date == s.date && timesOverlap(c.start, c.end, s.start, s.end),
+      );
       if (!clash) chosen.add(s);
     }
   }

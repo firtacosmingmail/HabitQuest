@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../../core/config/feature_flags.dart';
 import '../../../core/router/app_routes.dart';
+import '../../../core/utils/dates.dart';
 import '../../../domain/providers.dart';
 import '../../focus/domain/focus_events.dart';
 import '../../focus/focus_providers.dart';
@@ -27,13 +28,12 @@ const kShrinkFocusLength = Duration(minutes: 10);
 Future<MissedBlockChoice?> showMissedBlockSheet(
   BuildContext context, {
   required Session session,
-}) =>
-    showModalBottomSheet<MissedBlockChoice>(
-      context: context,
-      showDragHandle: true,
-      isScrollControlled: true,
-      builder: (_) => MissedBlockSheet(session: session),
-    );
+}) => showModalBottomSheet<MissedBlockChoice>(
+  context: context,
+  showDragHandle: true,
+  isScrollControlled: true,
+  builder: (_) => MissedBlockSheet(session: session),
+);
 
 /// Move it (one of the next three free slots this week), do 10 minutes
 /// now (a short focus session), or let it go (it disappears).
@@ -80,20 +80,24 @@ class _MissedBlockSheetState extends ConsumerState<MissedBlockSheet> {
   }
 
   Future<void> _move(SessionSlot slot) => _run(
-        MissedBlockChoice.moved,
-        () => ref.read(projectServiceProvider).moveSession(
-              s.timeBlockId,
-              s.originalDate,
-              newDate: slot.date,
-              startTime: slot.start,
-              endTime: slot.end,
-            ),
-      );
+    MissedBlockChoice.moved,
+    () => ref
+        .read(projectServiceProvider)
+        .moveSession(
+          s.timeBlockId,
+          s.originalDate,
+          newDate: slot.date,
+          startTime: slot.start,
+          endTime: slot.end,
+        ),
+  );
 
   Future<void> _shrink() {
     final router = GoRouter.maybeOf(context);
     return _run(MissedBlockChoice.shrunk, () async {
-      await ref.read(focusServiceProvider).start(
+      await ref
+          .read(focusServiceProvider)
+          .start(
             timeBlockId: s.timeBlockId,
             date: s.originalDate,
             duration: kShrinkFocusLength,
@@ -106,16 +110,17 @@ class _MissedBlockSheetState extends ConsumerState<MissedBlockSheet> {
   }
 
   Future<void> _letGo() => _run(
-        MissedBlockChoice.skipped,
-        () => ref
-            .read(projectServiceProvider)
-            .skipSession(s.timeBlockId, s.originalDate),
-      );
+    MissedBlockChoice.skipped,
+    () => ref
+        .read(projectServiceProvider)
+        .skipSession(s.timeBlockId, s.originalDate),
+  );
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final data = ref.watch(projectsDataProvider).value ??
+    final data =
+        ref.watch(projectsDataProvider).value ??
         ref.read(projectServiceProvider).data;
     final now = ref.watch(clockProvider)();
     final project = data.project(s.projectId);
@@ -221,13 +226,10 @@ class _MissedBlockSheetState extends ConsumerState<MissedBlockSheet> {
   }
 
   static String _slotLabel(SessionSlot slot, DateTime now) {
-    final today = DateTime(now.year, now.month, now.day);
+    final today = dateOnly(now);
     final day = slot.date == today
         ? 'Today'
-        : (slot.date == today.add(const Duration(days: 1)) &&
-                slot.date.day != today.day
-            ? 'Tomorrow'
-            : shortDate(slot.date));
+        : (slot.date == addDays(today, 1) ? 'Tomorrow' : shortDate(slot.date));
     return '$day · ${slot.start}–${slot.end}';
   }
 }
