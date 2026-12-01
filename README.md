@@ -669,10 +669,10 @@ they can log in.
 **Pages.** Two static pages (plain HTML/CSS, no build, no secrets) live in
 [`confirm-pages/`](confirm-pages/) and are published on GitHub Pages from the
 `gh-pages` branch of
-[firtacosmingmail/HabitQuest](https://github.com/firtacosmingmail/HabitQuest):
+[firtacosmingmail/Perseveo](https://github.com/firtacosmingmail/Perseveo):
 
-- success: <https://firtacosmingmail.github.io/HabitQuest/>
-- error: <https://firtacosmingmail.github.io/HabitQuest/error.html?reason=expired|invalid|missing>
+- success: <https://firtacosmingmail.github.io/Perseveo/>
+- error: <https://firtacosmingmail.github.io/Perseveo/error.html?reason=expired|invalid|missing>
 
 The old `cf-latch/habit-quest-pages` repo is no longer used and can be deleted.
 
@@ -699,8 +699,8 @@ dashboard, uncomment `[auth.email.template.confirmation]` in
 
 ```bash
 supabase secrets set --project-ref fwikodmrfoorbstmkedx \
-  CONFIRM_SUCCESS_URL=https://firtacosmingmail.github.io/HabitQuest/ \
-  CONFIRM_ERROR_URL=https://firtacosmingmail.github.io/HabitQuest/error.html
+  CONFIRM_SUCCESS_URL=https://firtacosmingmail.github.io/Perseveo/ \
+  CONFIRM_ERROR_URL=https://firtacosmingmail.github.io/Perseveo/error.html
 supabase functions deploy auth-confirm --no-verify-jwt
 supabase functions deploy auth-register --no-verify-jwt
 ```
@@ -709,7 +709,7 @@ If the secrets are unset, `auth-confirm` answers in plain text and
 `auth-register` falls back to the success page URL.
 
 **Redeploying the pages.** Edit `confirm-pages/`, copy the changed files to the
-root of the `gh-pages` branch of firtacosmingmail/HabitQuest, commit and push
+root of the `gh-pages` branch of firtacosmingmail/Perseveo, commit and push
 that branch. GitHub Pages rebuilds in a minute or so.
 
 **Auth settings on the live project:** `site_url` is the success page, and the
@@ -728,7 +728,7 @@ for single auth fields:
 ```bash
 curl -X PATCH https://api.supabase.com/v1/projects/fwikodmrfoorbstmkedx/config/auth \
   -H "Authorization: Bearer $SUPABASE_ACCESS_TOKEN" -H "Content-Type: application/json" \
-  -d '{"site_url":"https://firtacosmingmail.github.io/HabitQuest/"}'
+  -d '{"site_url":"https://firtacosmingmail.github.io/Perseveo/"}'
 ```
 
 `SUPABASE_ACCESS_TOKEN` is the token `supabase login` saved. On macOS it is in
@@ -742,6 +742,33 @@ export SUPABASE_ACCESS_TOKEN=$R; unset R
 ```
 
 Never print or commit it.
+
+**Pages address after the repo rename.** The GitHub repo was renamed from
+`HabitQuest` to `Perseveo`, so the pages moved from
+`https://firtacosmingmail.github.io/HabitQuest/` (now 404) to
+`https://firtacosmingmail.github.io/Perseveo/`. The repo files use the new
+address. On 2026-12-01 the live project still pointed at the old one:
+`site_url`, the two github.io entries of the redirect allow-list (`uri_allow_list`), and the
+`CONFIRM_SUCCESS_URL` / `CONFIRM_ERROR_URL` secrets (their digests match the
+old URLs). Until they move, the confirmation link lands on a 404 page (the
+email is still confirmed). To move them, auth config first (so the new
+`redirect_to` is allowed), then the secrets:
+
+```bash
+# 1. token: see above (never print it)
+# 2. site_url + uri_allow_list only; body: docs/pages_rename_patch.json
+curl -sS -X PATCH https://api.supabase.com/v1/projects/fwikodmrfoorbstmkedx/config/auth \
+  -H "Authorization: Bearer $SUPABASE_ACCESS_TOKEN" -H "Content-Type: application/json" \
+  --data-binary @docs/pages_rename_patch.json -o /dev/null -w "%{http_code}\n"
+# 3. function secrets (running functions pick them up without a redeploy)
+supabase secrets set --project-ref fwikodmrfoorbstmkedx \
+  CONFIRM_SUCCESS_URL=https://firtacosmingmail.github.io/Perseveo/ \
+  CONFIRM_ERROR_URL=https://firtacosmingmail.github.io/Perseveo/error.html
+```
+
+`uri_allow_list` is replaced as a whole, so the body repeats the
+`auth-confirm` URL and `habitquest://auth-callback`. Rollback: the same PATCH
+and `secrets set` with `/HabitQuest/` in place of `/Perseveo/`.
 
 **Rebranding the auth emails** (HabitQuest → Perseveo): see
 [`docs/EMAIL_REBRAND.md`](docs/EMAIL_REBRAND.md) for what the live emails say,
@@ -1656,7 +1683,7 @@ builds always use `android/app/debug.keystore`. `key.properties`, `*.jks`,
 ### Secrets
 
 Add them under *GitHub → Settings → Secrets and variables → Actions →
-Repository secrets* of `firtacosmingmail/HabitQuest`, or with `gh secret set
+Repository secrets* of `firtacosmingmail/Perseveo`, or with `gh secret set
 NAME` (it prompts for the value; `gh secret set NAME < file` reads a file).
 Never commit any of these files.
 

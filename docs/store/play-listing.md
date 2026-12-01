@@ -92,7 +92,7 @@ One goal, one block at a time. 🌱
 - Email: `{{CONTACT_EMAIL}}` (required, shown publicly)
 - Website: the developer site (must match where `app-ads.txt` will live; see
   the app-ads.txt task)
-- Privacy policy: `https://firtacosmingmail.github.io/HabitQuest/privacy.html`
+- Privacy policy: `https://firtacosmingmail.github.io/Perseveo/privacy.html`
   (expected URL once published; the draft is not published yet)
 
 ## Graphics (to prepare)

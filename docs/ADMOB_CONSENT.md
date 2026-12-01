@@ -6,7 +6,7 @@ built: see README *Advertising (AdMob) > Consent and privacy*.
 
 - Publisher: `pub-5156448354942178`
 - Apps: **Perseveo** iOS and Android, both `ro.csm.perseveo`
-- Privacy policy URL: `https://firtacosmingmail.github.io/HabitQuest/privacy.html`
+- Privacy policy URL: `https://firtacosmingmail.github.io/Perseveo/privacy.html`
   (**not live yet**: it returned 404 on 2026-11-14. It goes live in the
   release-checklist task, from `confirm-pages/privacy.html`. Publish it
   first, or save the messages as drafts until it is live.)

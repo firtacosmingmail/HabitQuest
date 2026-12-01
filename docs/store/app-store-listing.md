@@ -55,7 +55,7 @@ goal,planner,focus,timer,time blocking,reminder,habit,productivity,schedule,rout
 - Age rating: answer *None* everywhere → **4+** (see
   [`content-rating.md`](content-rating.md)). Ads don't change it.
 - Support URL: the developer site or the GitHub Pages site (required)
-- Privacy policy URL: `https://firtacosmingmail.github.io/HabitQuest/privacy.html`
+- Privacy policy URL: `https://firtacosmingmail.github.io/Perseveo/privacy.html`
   (the draft is not published yet)
 - Copyright: `2026 {{DEVELOPER_NAME}}`
 - In-App Purchases: **none** in Release A.

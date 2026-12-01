@@ -19,7 +19,7 @@ SDK changes.
 | Is all of the user data collected by your app encrypted in transit? | **Yes** | Supabase Edge Functions over HTTPS only; the AdMob SDK uses HTTPS |
 | Which account creation methods does your app support? | **Username and password**, **OAuth** (Sign in with Google, Sign in with Apple) | Login screen |
 | Do you provide a way for users to request that their data is deleted? | **Yes** | Profile → Delete account (in-app), plus email request |
-| Delete account URL (required with account creation) | The published privacy policy, section 8: `https://firtacosmingmail.github.io/HabitQuest/privacy.html#delete-account` | Play requires a **web** link where users can request deletion without reinstalling the app. Section 8 of the policy describes the email path |
+| Delete account URL (required with account creation) | The published privacy policy, section 8: `https://firtacosmingmail.github.io/Perseveo/privacy.html#delete-account` | Play requires a **web** link where users can request deletion without reinstalling the app. Section 8 of the policy describes the email path |
 | Has your app been independently validated against a global security standard? | **No** | |
 
 ## Data types
