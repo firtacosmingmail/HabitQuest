@@ -747,12 +747,14 @@ Never print or commit it.
 `HabitQuest` to `Perseveo`, so the pages moved from
 `https://firtacosmingmail.github.io/HabitQuest/` (now 404) to
 `https://firtacosmingmail.github.io/Perseveo/`. The repo files use the new
-address. On 2026-12-01 the live project still pointed at the old one:
-`site_url`, the two github.io entries of the redirect allow-list (`uri_allow_list`), and the
-`CONFIRM_SUCCESS_URL` / `CONFIRM_ERROR_URL` secrets (their digests match the
-old URLs). Until they move, the confirmation link lands on a 404 page (the
-email is still confirmed). To move them, auth config first (so the new
-`redirect_to` is allowed), then the secrets:
+address. **Done on the live project on 2026-12-01:** `site_url` and the
+github.io entries of the redirect allow-list (`uri_allow_list`) now point
+to `https://firtacosmingmail.github.io/Perseveo/`, and the
+`CONFIRM_SUCCESS_URL` / `CONFIRM_ERROR_URL` secrets were updated to the
+`/Perseveo/` pages. Checked: `auth-confirm` with a bad token redirects to
+`…/Perseveo/error.html`, which returns 200. The commands used (auth config
+first, so the new `redirect_to` is allowed, then the secrets) are kept
+here for reference and for a rollback:
 
 ```bash
 # 1. token: see above (never print it)
