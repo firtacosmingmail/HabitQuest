@@ -232,7 +232,7 @@ void main() {
       await store.putPlan('a', pomodoro);
       await store.putPlan('b', pomodoro.withSkip(10));
       expect(store.plan('a'), pomodoro);
-      await store.prunePlans(keep: 'b');
+      await store.prunePlans(keep: {'b'});
       expect(store.plan('a'), isNull);
       expect(store.plan('b'), isNotNull);
       await store.prunePlans();

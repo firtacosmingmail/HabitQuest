@@ -51,11 +51,11 @@ Runner already has the App Group entitlement
 Native code only **reads** `hq_widget_snapshot`. It must never write either
 key. Check-offs go through the interactive callback (see below).
 
-## Snapshot JSON (`version` 2)
+## Snapshot JSON (`version` 3)
 
 ```json
 {
-  "version": 2,
+  "version": 3,
   "date": "2026-10-17",
   "generatedAt": "2026-10-17T06:00:00.000Z",
   "state": "ok",
@@ -96,7 +96,7 @@ key. Check-offs go through the interactive callback (see below).
 
 | Field | Meaning |
 |---|---|
-| `version` | Schema version: **2** since the `focus` object (2026-11-30); 1 before. Readers must accept any version and ignore unknown fields (the iOS and Android widgets do; neither checks it). A snapshot rewritten by the background refresh or a widget check-off keeps the version it was read with. |
+| `version` | Schema version: **3** since the focus session's work / break phases (2026-12-02, backward compatible: only new optional fields in `focus.session`); **2** since the `focus` object (2026-11-30); 1 before. Readers must accept any version and ignore unknown fields (the iOS and Android widgets do; neither checks it). A snapshot rewritten by the background refresh or a widget check-off keeps the version it was read with. |
 | `date` | The local calendar day (`yyyy-MM-dd`) that the habits and `done` flags belong to. If it is **before today** (the app has not run since midnight), show every habit as not done. A check-off still works and rolls the snapshot over. |
 | `generatedAt` | When the snapshot was written (ISO-8601 UTC). Informational only. |
 | `state` | `ok`: signed in with at least one habit due today. `signedOut`: show an **"Open Perseveo"** prompt (tap opens `perseveo://open`). `noHabits`: signed in but nothing is due today; show an "Open Perseveo" prompt too, e.g. "No habits today". An unknown or missing value counts as `signedOut`. |
@@ -618,6 +618,12 @@ bridge, one more field). Tap anywhere: `perseveo://focus` → `/focus`
 | `session.color`, `.colorHex` | The project colour, as in the Work split snapshot. |
 | `session.startedAt`, `.plannedEnd` | ISO-8601 UTC instants. **Running: count down to `plannedEnd`.** A resume moves `plannedEnd` (the app rewrites the snapshot on that event). |
 | `session.paused`, `.pausedAt`, `.remainingSeconds` | Paused: `paused: true`, `pausedAt` set, and `remainingSeconds` the **frozen** time left (`plannedEnd − pausedAt`) to show without ticking. Running: `paused: false`, both `null` (a ticking value would rewrite the snapshot on every write). |
+| `session.phased` | v3. `true` when the block has more than one work / break phase (docs/FOCUS.md "Work and break phases"); `false` for a plain timer (break 0, or a session started on another device). Missing in v2: treat as `false`. |
+| `session.phase`, `.nextPhase` | v3. The phase at the write time, `work` or `break`, and the one after it (`null` when the block ends with it). |
+| `session.phaseEndsAt` | v3. Running: when the current phase ends (UTC; `plannedEnd` for a plain timer). `null` while paused. |
+| `session.phaseRemainingSeconds` | v3. Paused: the frozen time left in the current phase. `null` while running. |
+| `session.cycle`, `.cycles` | v3. The current work cycle and the number of work cycles ("Work 2/3"). |
+| `session.phases` | v3. Running: the phases from the current one to the block's end (at most 24), each `{ "kind": "work"|"break", "cycle", "startsAt", "endsAt" }` (UTC). **Count down to the end of the phase that contains `now`**, so the widget switches phase without the app. Empty while paused (a resume rewrites the snapshot). |
 | `next` | At most **5** coming block sessions, soonest first: those of the non-archived projects from today to 7 days ahead whose end is after the write time, without the running session's one, sessions already marked attended and sessions already focused on. A block already in progress is included (it has not ended). |
 | `next[].label`, `.project`, `.color`, `.colorHex` | As for `session`. |
 | `next[].date`, `.start`, `.end` | The session's identity day (`yyyy-MM-dd`; for a session moved by the missed-block sheet, its ORIGINAL day, as used by `perseveo://focus/start`) and its wall-clock `HH:mm` at its current place. Show the day from `startsAt`, which is always where it now takes place. |
@@ -629,16 +635,21 @@ At a moment `now` (the entry date / the render time):
 
 1. Signed out (`state` not `ok`/`noHabits`, or no snapshot): "Open Perseveo".
 2. No `focus`, or `enabled` false: the empty state, **"No next block"**.
-3. A paused `session`: its label, the frozen `remainingSeconds`, "Paused".
+3. A paused `session`: its label, the frozen `remainingSeconds`, "Paused"
+   (with `phased`: the frozen `phaseRemainingSeconds`, "Paused · Work" /
+   "Paused · Break").
 4. A running `session` with `plannedEnd > now`: its label and a live
-   countdown to `plannedEnd`, "Until HH:mm". Past `plannedEnd` the app
+   countdown to `plannedEnd`, "Until HH:mm". With `phased` (v3): the
+   countdown runs to the end of the `phases` entry containing `now`, and
+   the state line reads "Work 2/3 · until HH:mm" or "Break · until HH:mm"
+   (the phase's end). Past `plannedEnd` the app
    finishes it on its next run; the widget moves on to rule 5 meanwhile.
 5. The first `next` entry with `endsAt > now`: "Now · Until <end>" when
    `startsAt <= now`, else "Next block", its label and "Today/Tomorrow/<weekday>
    · <start>" (medium: also "start – end").
 6. Otherwise the empty state.
 
-The widget re-renders by itself at `plannedEnd`, at each `next` start and
+The widget re-renders by itself at `plannedEnd`, at each phase end, at each `next` start and
 end, and at local midnight, so it moves along without the app. The project
 name is shown under the label when it differs (like the Work split widget).
 Light and dark follow the system on both platforms; the project colour is
@@ -653,11 +664,14 @@ feedback): no `Spacer`s; small is one tight stack (header, label, countdown,
 status) centred vertically; medium puts the header, label and status on the
 left and the big countdown on the right, both centred, so the short, wide
 widget has no empty band; the lock screen shows three lines (label,
-countdown, "Until HH:mm" / "Paused" / the next block's time). The countdown is `Text(timerInterval:
-now...plannedEnd, countsDown: true)` on iOS 16+ (it stops at 0:00) and
+countdown, "Until HH:mm" / "Work 2/3 · until HH:mm" / "Break · until HH:mm" /
+"Paused" / the next block's time). The countdown is `Text(timerInterval:
+now...end, countsDown: true)` (`end` = the current phase's end, else
+`plannedEnd`) on iOS 16+ (it stops at 0:00) and
 `Text(plannedEnd, style: .timer)` on iOS 15; it ticks without the app or a
-timeline reload. Timeline: entries now, at the changes above and at the next
-midnight, policy `.atEnd`. Dates are decoded as ISO-8601 with or without
+timeline reload. Timeline: entries now, at the changes above (**including
+every phase end**, so a new entry counts down the next phase) and at the
+next midnight (at most 24 change entries), policy `.atEnd`. Dates are decoded as ISO-8601 with or without
 fractional seconds. The gallery shows a sample running session until the app
 has written a snapshot.
 
@@ -687,10 +701,13 @@ timer."). The countdown
 is a **`Chronometer` in a RemoteViews** (`res/layout/widget_focus_chronometer.xml`,
 or `widget_focus_chronometer_compact.xml` in one row: wrap width, no font
 padding; `countDown`, embedded with Glance's `AndroidRemoteViews`): its base is
-`elapsedRealtime() + (plannedEnd − now)`, so it ticks with no update. In
+`elapsedRealtime() + (end − now)` (`end` = the current phase's end from
+`phases`, else `plannedEnd`), so it ticks with no update. In
 `onUpdate` the receiver arms home_widget's `HomeWidgetScheduler` for the
-change moments (+1 s) and the next midnights, so the view is replaced at
-`plannedEnd` before the chronometer would go negative. Parsing and the
+change moments (+1 s; **phase ends included**) and the next midnights, so
+the view is replaced at each phase end and at `plannedEnd` before the
+chronometer would go negative. The one-row layout keeps its shape: the
+state line becomes "Work 2/3 · until 10:50 · Book" / "Break · until 11:00". Parsing and the
 rules are pure (`FocusSnapshot.contentAt`, `changesAfter`) and unit-tested in
 `FocusSnapshotTest`.
 
@@ -698,7 +715,7 @@ rules are pure (`FocusSnapshot.contentAt`, `changesAfter`) and unit-tested in
 
 The `focus` object is part of the normal snapshot write (`WidgetBridge`),
 so every trigger listed above applies, plus **every `FocusEvent`**
-(`started`, `paused`, `resumed`, `finished`, `abandoned`, `synced`; the bridge
+(`started`, `paused`, `resumed`, `breakSkipped`, `finished`, `abandoned`, `synced`; the bridge
 listens to `FocusService.events` when the flag is on). The bridge refreshes
 only the widgets whose part changed: a focus event redraws the Focus widget
 (`FocusWidgetReceiver` / `FocusWidget`), a check-off the habit and quote
@@ -717,7 +734,11 @@ the `focus` object as they found it.
 > cover this; update this note with their result. The compact one-row
 > layout (2026-12-02) was also only built, not placed on a phone (the S24
 > Ultra was not connected): check it fits one row at 4×1 and 2×1 and
-> switches to the stacked layout when resized to two rows.
+> switches to the stacked layout when resized to two rows. The work / break
+> phases (snapshot v3, 2026-12-02) were also only built and unit-tested
+> (`FocusSnapshotTest`, `widget_focus_test.dart`), not placed on a phone
+> (not connected): check the countdown switches from work to break and back
+> at the phase ends with the app closed, on both platforms.
 
 ## Check-off from a widget (interactive, app not opened)
 

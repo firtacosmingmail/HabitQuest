@@ -189,7 +189,12 @@ class FocusService {
   Future<FocusEvent?> refresh() async {
     final s = active;
     FocusEvent? done;
-    await local.prunePlans(keep: s?.id);
+    await local.prunePlans(
+      keep: {
+        for (final r in _repository.getAllFocusSessionRecords())
+          if (r.isActive) r.id,
+      },
+    );
     if (s != null && s.isDueAt(_now())) {
       done = await _finish(s, reachedEnd: true);
     } else {

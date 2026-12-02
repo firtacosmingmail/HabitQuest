@@ -47,8 +47,19 @@ Today opens Profile.
   session of a time block; pause, resume, finish early or stop. It is
   stored as timestamps, so it survives the app being killed, and a
   "Block done" notification fires at the planned end. Focusing for at least
-  half the block and at least 10 minutes marks the session attended.
+  half the block and at least 10 minutes marks the session attended (elapsed
+  session time minus pauses, **breaks included**).
   Contract: [docs/FOCUS.md](docs/FOCUS.md).
+  **Work and breaks (pomodoro):** the block runs as cycles of work then
+  break (default **50 / 10**, set in Settings › Focus timer: work 10–120
+  min, break 0–30 min, break 0 = one plain timer), the last phase cut at
+  the block end. `/focus` shows the phase (Work / Break), its countdown,
+  the cycle ("Cycle 2 of 3") and the time left in the block, with **Skip
+  break** during a break; "Break time — 10 min" / "Back to work"
+  notifications fire at each phase change, and the Focus widget counts
+  down the current phase. The lengths are stored on the device and
+  captured when a session starts (a change mid-session does not shift it);
+  phases are derived from the session's timestamps, never a counter.
 - **Plans change** (the missed-block sheet): when a block's session ended
   with no attended mark and no focus session, the next app open shows "Plans
   change. What would help with this block now?" with **Move it** (up to
@@ -467,7 +478,7 @@ included):
 |---|---|---|
 | `project:<projectId>\|<timeBlockId>\|<yyyy-MM-dd>` (session start) | Plain tap or **Start focus** | `/focus/start?block=…&date=…` |
 | `project:<projectId>` (lead, deadline, task) | Plain tap | The project |
-| `focus:<sessionId>` ("Block done") | Plain tap | `/focus` |
+| `focus:<sessionId>` ("Block done", "Break time — N min", "Back to work") | Plain tap | `/focus` |
 | A habit id | Plain tap | Nothing (the app opens) |
 
 With the flag off, payloads are `project:<projectId>`, there is no action

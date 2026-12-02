@@ -66,11 +66,12 @@ class FocusLocalStore {
   Future<void> deletePlan(String sessionId) =>
       _store.delete('$_planPrefix$sessionId');
 
-  /// Removes the plans of every session but [keep] (ended sessions, also
-  /// ones ended on another device).
-  Future<void> prunePlans({String? keep}) async {
+  /// Removes the plans of every session not in [keep] (ended sessions,
+  /// also ones ended on another device).
+  Future<void> prunePlans({Set<String> keep = const {}}) async {
     for (final k in _store.keys.toList()) {
-      if (k.startsWith(_planPrefix) && k != '$_planPrefix$keep') {
+      if (k.startsWith(_planPrefix) &&
+          !keep.contains(k.substring(_planPrefix.length))) {
         await _store.delete(k);
       }
     }
