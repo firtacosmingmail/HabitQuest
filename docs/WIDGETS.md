@@ -647,7 +647,13 @@ the accent.
 ### iOS (`ios/HabitQuestWidgets/FocusWidget.swift`)
 
 Kind `FocusWidget`, `StaticConfiguration`, families **small and medium**,
-in both bundles (iOS 15+). The countdown is `Text(timerInterval:
+plus **`accessoryRectangular`** (lock screen) from iOS 16, in both bundles
+(iOS 15+). Compact layouts (2026-12-02, after "too much empty space"
+feedback): no `Spacer`s; small is one tight stack (header, label, countdown,
+status) centred vertically; medium puts the header, label and status on the
+left and the big countdown on the right, both centred, so the short, wide
+widget has no empty band; the lock screen shows three lines (label,
+countdown, "Until HH:mm" / "Paused" / the next block's time). The countdown is `Text(timerInterval:
 now...plannedEnd, countsDown: true)` on iOS 16+ (it stops at 0:00) and
 `Text(plannedEnd, style: .timer)` on iOS 15; it ticks without the app or a
 timeline reload. Timeline: entries now, at the changes above and at the next
@@ -658,10 +664,29 @@ has written a snapshot.
 ### Android (`widgets/FocusWidget.kt`, `widgets/FocusSnapshot.kt`)
 
 `FocusWidgetReceiver` (Glance, like the other widgets), provider info
-`res/xml/focus_widget_info.xml` (2×2 target, resizable; preview layout
-`widget_focus_preview` and image `widget_focus_preview_image`). The countdown
+`res/xml/focus_widget_info.xml`: **one row by default** (target 4×1;
+`minWidth` 250dp × `minHeight` 40dp before Android 12), resizable from 2×1
+(`minResizeWidth` 110dp, `minResizeHeight` 40dp) up to 530×300dp; preview
+layout `widget_focus_preview` and image `widget_focus_preview_image` show
+the one-row layout. Before 2026-12-02 it was 2×2 (110×110dp minimum), which
+left a lot of empty space.
+
+`SizeMode.Responsive` with four sizes:
+
+| Size | When | Layout |
+| --- | --- | --- |
+| `ROW_NARROW` 110×40dp | 1 row, 2 cells | Label over a short state line ("Until 10:30", "Paused", "Today · 10:00") on the left, the countdown (22sp) on the right. |
+| `ROW` 180×40dp | 1 row, 3+ cells (default 4×1) | The same, the state line also names the project ("Until 10:30 · Book", "Next · Today · 10:00"), countdown 26sp. |
+| `SMALL` 110×110dp | 2+ rows, narrow | The stacked layout: header, label, project, countdown (28sp), state. |
+| `MEDIUM` 250×110dp | 2+ rows, wide | The stacked layout, countdown 34sp. |
+
+The one-row layout has 4dp vertical padding and no header (the accent bar and
+the countdown identify it); the empty and signed-out states are two lines
+("No next block" + hint, "Open Perseveo" + "Sign in to see your focus
+timer."). The countdown
 is a **`Chronometer` in a RemoteViews** (`res/layout/widget_focus_chronometer.xml`,
-`countDown`, embedded with Glance's `AndroidRemoteViews`): its base is
+or `widget_focus_chronometer_compact.xml` in one row: wrap width, no font
+padding; `countDown`, embedded with Glance's `AndroidRemoteViews`): its base is
 `elapsedRealtime() + (plannedEnd − now)`, so it ticks with no update. In
 `onUpdate` the receiver arms home_widget's `HomeWidgetScheduler` for the
 change moments (+1 s) and the next midnights, so the view is replaced at
@@ -689,7 +714,10 @@ the `focus` object as they found it.
 > the app (the focus timer is on by default since Release A), leave the
 > app; the countdown must tick, freeze on pause, and switch to the next
 > block at the planned end. The Release A device checks (a separate task)
-> cover this; update this note with their result.
+> cover this; update this note with their result. The compact one-row
+> layout (2026-12-02) was also only built, not placed on a phone (the S24
+> Ultra was not connected): check it fits one row at 4×1 and 2×1 and
+> switches to the stacked layout when resized to two rows.
 
 ## Check-off from a widget (interactive, app not opened)
 

@@ -58,7 +58,7 @@ class FocusWidget : GlanceAppWidget() {
 
     override val stateDefinition = HomeWidgetGlanceStateDefinition()
 
-    override val sizeMode = SizeMode.Responsive(setOf(SMALL, MEDIUM))
+    override val sizeMode = SizeMode.Responsive(setOf(ROW_NARROW, ROW, SMALL, MEDIUM))
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         provideContent {
@@ -73,6 +73,11 @@ class FocusWidget : GlanceAppWidget() {
     }
 
     companion object {
+        /** One row (the default, 4×1): label and status left, countdown right. */
+        val ROW_NARROW = DpSize(110.dp, 40.dp)
+        val ROW = DpSize(180.dp, 40.dp)
+
+        /** Resized to two rows or more: the stacked layout. */
         val SMALL = DpSize(110.dp, 110.dp)
         val MEDIUM = DpSize(250.dp, 110.dp)
 
@@ -92,7 +97,9 @@ class FocusWidget : GlanceAppWidget() {
 @Composable
 private fun FocusContentView(content: FocusSnapshot.Content) {
     val context = LocalContext.current
-    val small = LocalSize.current.width < FocusWidget.MEDIUM.width
+    val size = LocalSize.current
+    val compact = size.height < FocusWidget.SMALL.height
+    val small = size.width < (if (compact) FocusWidget.ROW.width else FocusWidget.MEDIUM.width)
     val uri = if (content is FocusSnapshot.Content.SignedOut) WidgetContract.OPEN_URI
     else FocusSnapshot.FOCUS_URI
     val accent = when (content) {
@@ -115,7 +122,9 @@ private fun FocusContentView(content: FocusSnapshot.Content) {
                 GlanceModifier.width(6.dp).fillMaxHeight().background(WidgetColors.fixed(accent)),
             ) {}
         }
-        Column(
+        if (compact) {
+            CompactContentView(content, narrow = small)
+        } else Column(
             modifier = GlanceModifier.fillMaxSize().padding(horizontal = 14.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -153,7 +162,7 @@ private fun FocusContentView(content: FocusSnapshot.Content) {
                     Spacer(GlanceModifier.height(4.dp))
                     Titles(s.label, s.project, small)
                     AndroidRemoteViews(
-                        remoteViews = chronometer(context, s.plannedEndMs, s.color, small),
+                        remoteViews = chronometer(context, s.plannedEndMs, s.color, timerSize(small)),
                         modifier = GlanceModifier.fillMaxWidth(),
                     )
                     Secondary(
@@ -211,6 +220,121 @@ private fun FocusContentView(content: FocusSnapshot.Content) {
     }
 }
 
+/**
+ * The one-row layout (the default 4×1, and 2×1/3×1): two short lines on the
+ * left (the label, then the state) and the countdown or frozen time on the
+ * right, vertically centred with tight padding so a single cell row is
+ * enough. [narrow] (2×1) drops the project and uses the shorter copy.
+ */
+@Composable
+private fun CompactContentView(content: FocusSnapshot.Content, narrow: Boolean) {
+    val context = LocalContext.current
+    Row(
+        modifier = GlanceModifier.fillMaxSize().padding(horizontal = 12.dp, vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(modifier = GlanceModifier.defaultWeight()) {
+            when (content) {
+                FocusSnapshot.Content.SignedOut -> {
+                    CompactTitle(context.getString(R.string.widget_open_app), WidgetColors.primary)
+                    Secondary(context.getString(R.string.widget_focus_signed_out), maxLines = 1)
+                }
+                FocusSnapshot.Content.Empty -> {
+                    CompactTitle(context.getString(R.string.widget_focus_empty))
+                    Secondary(
+                        context.getString(
+                            if (narrow) R.string.widget_focus_empty_hint_short
+                            else R.string.widget_focus_empty_hint,
+                        ),
+                        maxLines = 1,
+                    )
+                }
+                is FocusSnapshot.Content.Running -> {
+                    val s = content.session
+                    CompactTitle(s.label)
+                    Secondary(
+                        withProject(context.getString(R.string.widget_focus_until, clock(s.plannedEndMs)), s, narrow),
+                        maxLines = 1,
+                    )
+                }
+                is FocusSnapshot.Content.Paused -> {
+                    val s = content.session
+                    CompactTitle(s.label)
+                    Secondary(withProject(context.getString(R.string.widget_focus_paused), s, narrow), maxLines = 1)
+                }
+                is FocusSnapshot.Content.Next -> {
+                    val b = content.block
+                    CompactTitle(b.label)
+                    val whenText = if (content.inProgress) {
+                        context.getString(R.string.widget_focus_until, b.end)
+                    } else {
+                        "${dayLabel(context, b.startsAtMs)} · ${b.start}"
+                    }
+                    val prefix = context.getString(
+                        if (content.inProgress) R.string.widget_focus_now else R.string.widget_focus_next,
+                    )
+                    Text(
+                        text = if (narrow) whenText else "$prefix · $whenText",
+                        style = TextStyle(
+                            color = WidgetColors.fixed(b.color),
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold,
+                        ),
+                        maxLines = 1,
+                    )
+                }
+            }
+        }
+        when (content) {
+            is FocusSnapshot.Content.Running -> {
+                val s = content.session
+                Spacer(GlanceModifier.width(8.dp))
+                AndroidRemoteViews(
+                    remoteViews = chronometer(
+                        context,
+                        s.plannedEndMs,
+                        s.color,
+                        compactTimerSize(narrow),
+                        R.layout.widget_focus_chronometer_compact,
+                    ),
+                )
+            }
+            is FocusSnapshot.Content.Paused -> {
+                val s = content.session
+                Spacer(GlanceModifier.width(8.dp))
+                Text(
+                    text = frozen(s.frozenSeconds()),
+                    style = TextStyle(
+                        color = WidgetColors.fixed(s.color),
+                        fontSize = compactTimerSize(narrow),
+                        fontWeight = FontWeight.Bold,
+                    ),
+                    maxLines = 1,
+                )
+            }
+            else -> {}
+        }
+    }
+}
+
+@Composable
+private fun CompactTitle(text: String, color: androidx.glance.unit.ColorProvider = WidgetColors.onSurface) {
+    Text(
+        text = text,
+        style = TextStyle(color = color, fontSize = 14.sp, fontWeight = FontWeight.Bold),
+        maxLines = 1,
+    )
+}
+
+/** "Until 10:30 · Book": the project after the state when it differs from the label. */
+private fun withProject(state: String, s: FocusSnapshot.Session, narrow: Boolean): String {
+    val project = s.project.trim()
+    if (narrow || project.isEmpty() || project.equals(s.label.trim(), ignoreCase = true)) return state
+    return "$state · $project"
+}
+
+private fun compactTimerSize(narrow: Boolean): TextUnit = if (narrow) 22.sp else 26.sp
+
 @Composable
 private fun Header(text: String) {
     Text(
@@ -259,17 +383,19 @@ private fun timerSize(small: Boolean): TextUnit = if (small) 28.sp else 34.sp
  * changes) with no widget update. At [plannedEndMs] a scheduled update
  * ([FocusWidgetReceiver.onUpdate]) replaces it before it goes negative.
  */
-private fun chronometer(context: Context, plannedEndMs: Long, color: Int, small: Boolean): RemoteViews {
+private fun chronometer(
+    context: Context,
+    plannedEndMs: Long,
+    color: Int,
+    size: TextUnit,
+    layout: Int = R.layout.widget_focus_chronometer,
+): RemoteViews {
     val base = SystemClock.elapsedRealtime() + (plannedEndMs - System.currentTimeMillis())
-    return RemoteViews(context.packageName, R.layout.widget_focus_chronometer).apply {
+    return RemoteViews(context.packageName, layout).apply {
         setChronometer(R.id.focus_chronometer, base, null, true)
         setChronometerCountDown(R.id.focus_chronometer, true)
         setTextColor(R.id.focus_chronometer, color)
-        setTextViewTextSize(
-            R.id.focus_chronometer,
-            TypedValue.COMPLEX_UNIT_SP,
-            timerSize(small).value,
-        )
+        setTextViewTextSize(R.id.focus_chronometer, TypedValue.COMPLEX_UNIT_SP, size.value)
     }
 }
 
@@ -301,7 +427,7 @@ private fun dayLabel(context: Context, ms: Long): String {
 class FocusWidgetReceiver : HomeWidgetGlanceWidgetReceiver<FocusWidget>() {
     override val glanceAppWidget = FocusWidget()
 
-    override fun previewFingerprint(context: Context): String = "focus-v1"
+    override fun previewFingerprint(context: Context): String = "focus-v2"
 
     /**
      * Re-render at the moments the content changes by itself (the session's

@@ -1,49 +1,46 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Gallery preview of the Focus widget (API 31+ previewLayout). -->
+<!-- Gallery preview of the Focus widget (API 31+ previewLayout): the one-row
+     (compact) layout of FocusWidget.kt, a running session. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:background="@drawable/widget_preview_background"
     android:gravity="center_vertical"
-    android:orientation="vertical"
-    android:paddingHorizontal="14dp"
-    android:paddingVertical="12dp">
+    android:orientation="horizontal"
+    android:paddingHorizontal="12dp"
+    android:paddingVertical="4dp">
+    <LinearLayout
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_weight="1"
+        android:orientation="vertical">
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:includeFontPadding="false"
+            android:maxLines="1"
+            android:text="Draft chapter"
+            android:textColor="@color/widget_on_surface"
+            android:textSize="14sp"
+            android:textStyle="bold" />
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="2dp"
+            android:includeFontPadding="false"
+            android:maxLines="1"
+            android:text="Until 10:30 · Book"
+            android:textColor="@color/widget_secondary_text"
+            android:textSize="12sp" />
+    </LinearLayout>
     <TextView
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:text="@string/widget_focus_title"
-        android:textColor="@color/widget_primary"
-        android:textSize="12sp"
-        android:textStyle="bold" />
-    <TextView
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="4dp"
-        android:maxLines="1"
-        android:text="Draft chapter"
-        android:textColor="@color/widget_on_surface"
-        android:textSize="16sp"
-        android:textStyle="bold" />
-    <TextView
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:maxLines="1"
-        android:text="Book"
-        android:textColor="@color/widget_secondary_text"
-        android:textSize="12sp" />
-    <TextView
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
+        android:layout_marginStart="8dp"
+        android:includeFontPadding="false"
         android:maxLines="1"
         android:text="24:59"
         android:textColor="@color/widget_primary"
-        android:textSize="28sp"
+        android:textSize="26sp"
         android:textStyle="bold" />
-    <TextView
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:maxLines="1"
-        android:text="Until 10:30"
-        android:textColor="@color/widget_secondary_text"
-        android:textSize="12sp" />
 </LinearLayout>

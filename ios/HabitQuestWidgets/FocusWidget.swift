@@ -187,7 +187,16 @@ struct FocusWidget: Widget {
     }
     .configurationDisplayName("Focus")
     .description("Your focus timer, or the next time block.")
-    .supportedFamilies([.systemSmall, .systemMedium])
+    .supportedFamilies(Self.families)
+  }
+
+  /// Small and medium; the lock screen (`accessoryRectangular`) from iOS 16.
+  private static var families: [WidgetFamily] {
+    var families: [WidgetFamily] = [.systemSmall, .systemMedium]
+    if #available(iOSApplicationExtension 16.0, *) {
+      families.append(.accessoryRectangular)
+    }
+    return families
   }
 }
 
@@ -233,15 +242,30 @@ struct FocusWidgetView: View {
 
   private var small: Bool { family == .systemSmall }
 
+  private var isAccessory: Bool {
+    switch family {
+    case .systemSmall, .systemMedium, .systemLarge, .systemExtraLarge: return false
+    default: return true
+    }
+  }
+
+  private var url: URL {
+    entry.content == .signedOut ? WidgetConstants.openURL : FocusWidgetConstants.focusURL
+  }
+
   var body: some View {
-    content
-      .widgetURL(
-        entry.content == .signedOut ? WidgetConstants.openURL : FocusWidgetConstants.focusURL
-      )
-      .widgetBackground(
-        LinearGradient(
-          colors: [accent.opacity(0.18), WidgetPalette.background],
-          startPoint: .topLeading, endPoint: .bottomTrailing))
+    if isAccessory {
+      lockScreen
+        .widgetURL(url)
+        .workSplitAccessoryBackground()
+    } else {
+      content
+        .widgetURL(url)
+        .widgetBackground(
+          LinearGradient(
+            colors: [accent.opacity(0.18), WidgetPalette.background],
+            startPoint: .topLeading, endPoint: .bottomTrailing))
+    }
   }
 
   private var accent: Color {
@@ -258,9 +282,8 @@ struct FocusWidgetView: View {
     case .signedOut:
       OpenAppPrompt(title: "Open Perseveo", message: "Sign in to see your focus timer.")
     case .empty:
-      VStack(alignment: .leading, spacing: 6) {
+      VStack(alignment: .leading, spacing: 4) {
         header("Focus")
-        Spacer(minLength: 0)
         Text("No next block")
           .font(.headline)
         Text(small ? "Plan a time block in a project." : "Plan a time block in a project to see it here.")
@@ -268,7 +291,7 @@ struct FocusWidgetView: View {
           .foregroundStyle(.secondary)
           .lineLimit(2)
       }
-      .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+      .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
     case .running(let s):
       sessionView(s, status: "Until \(clock(s.plannedEnd))") {
         countdown(to: s.plannedEnd)
@@ -278,9 +301,8 @@ struct FocusWidgetView: View {
         Text(frozen(remaining))
       }
     case .next(let b, let inProgress):
-      VStack(alignment: .leading, spacing: 4) {
+      VStack(alignment: .leading, spacing: 3) {
         header(inProgress ? "Now" : "Next block")
-        Spacer(minLength: 0)
         titles(label: b.label, project: b.project, color: b.color)
         if inProgress {
           Text("Until \(clock(b.endsAt))")
@@ -297,7 +319,7 @@ struct FocusWidgetView: View {
           }
         }
       }
-      .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+      .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
     }
   }
 
@@ -324,23 +346,83 @@ struct FocusWidgetView: View {
     }
   }
 
+  /// Small: one compact stack, vertically centred. Medium: the label and
+  /// state on the left, the big countdown on the right, both centred, so the
+  /// short, wide widget has no empty band.
+  @ViewBuilder
   private func sessionView<Timer: View>(
     _ s: FocusSnapshot.Session, status: String, @ViewBuilder timer: () -> Timer
   ) -> some View {
-    VStack(alignment: .leading, spacing: 4) {
-      header("Focus")
-      Spacer(minLength: 0)
-      titles(label: s.label, project: s.project, color: s.color)
-      timer()
-        .font(.system(size: small ? 30 : 36, weight: .bold, design: .rounded).monospacedDigit())
-        .foregroundStyle(focusTint(s.color))
-        .lineLimit(1)
-        .minimumScaleFactor(0.6)
-      Text(status)
-        .font(.caption)
-        .foregroundStyle(.secondary)
+    let styledTimer = timer()
+      .font(.system(size: small ? 30 : 40, weight: .bold, design: .rounded).monospacedDigit())
+      .foregroundStyle(focusTint(s.color))
+      .lineLimit(1)
+      .minimumScaleFactor(0.6)
+    if small {
+      VStack(alignment: .leading, spacing: 2) {
+        header("Focus")
+        titles(label: s.label, project: s.project, color: s.color)
+        styledTimer
+        Text(status)
+          .font(.caption)
+          .foregroundStyle(.secondary)
+      }
+      .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+    } else {
+      HStack(alignment: .center, spacing: 12) {
+        VStack(alignment: .leading, spacing: 3) {
+          header("Focus")
+          titles(label: s.label, project: s.project, color: s.color)
+          Text(status)
+            .font(.caption)
+            .foregroundStyle(.secondary)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .layoutPriority(1)
+        styledTimer
+          .multilineTextAlignment(.trailing)
+          .frame(maxWidth: 150, alignment: .trailing)
+      }
+      .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
-    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+  }
+
+  /// Lock screen (`accessoryRectangular`, iOS 16+): three lines, monochrome.
+  private var lockScreen: some View {
+    VStack(alignment: .leading, spacing: 1) {
+      switch entry.content {
+      case .signedOut:
+        Label("Focus", systemImage: "timer").font(.headline)
+        Text("Open Perseveo").font(.caption)
+      case .empty:
+        Label("Focus", systemImage: "timer").font(.headline)
+        Text("No next block").font(.caption)
+      case .running(let s):
+        Label(lockTitle(s.label, s.project), systemImage: "timer").font(.headline).lineLimit(1)
+        countdown(to: s.plannedEnd)
+          .font(.system(.title3, design: .rounded).weight(.bold).monospacedDigit())
+          .lineLimit(1)
+        Text("Until \(clock(s.plannedEnd))").font(.caption)
+      case .paused(let s, let remaining):
+        Label(lockTitle(s.label, s.project), systemImage: "timer").font(.headline).lineLimit(1)
+        Text(frozen(remaining))
+          .font(.system(.title3, design: .rounded).weight(.bold).monospacedDigit())
+        Text("Paused").font(.caption)
+      case .next(let b, let inProgress):
+        Label(inProgress ? "Now" : "Next block", systemImage: "timer").font(.headline)
+        Text(lockTitle(b.label, b.project)).font(.caption).lineLimit(1)
+        Text(
+          inProgress
+            ? "Until \(clock(b.endsAt))" : "\(dayLabel(b.startsAt, now: entry.date)) · \(clock(b.startsAt))"
+        )
+        .font(.caption)
+      }
+    }
+    .frame(maxWidth: .infinity, alignment: .leading)
+  }
+
+  private func lockTitle(_ label: String?, _ project: String?) -> String {
+    (label?.isEmpty == false ? label : project) ?? "Focus"
   }
 
   /// Counts down to [end] with the app closed. iOS 16+: stops at 0:00
