@@ -17,6 +17,10 @@ enum FocusEventType {
   /// The session was stopped without finishing.
   abandoned,
 
+  /// "Skip break": the current break was cut short (the session itself is
+  /// unchanged; its device-local phase plan moved the later phases).
+  breakSkipped,
+
   /// A session changed through sync (another device) or a local wipe. The
   /// active session may have changed: re-read [FocusService.active].
   synced,

@@ -5,6 +5,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/config/feature_flags.dart';
 import '../ads/ad_privacy_settings.dart';
 import '../export/ui/export_plan_section.dart';
+import '../focus/domain/focus_phases.dart';
+import '../focus/focus_providers.dart';
 import '../notifications/notifications_providers.dart';
 import '../notifications/scheduler/notification_scheduler.dart';
 import '../projects/notifications/project_notification_settings.dart';
@@ -16,9 +18,10 @@ import '../projects/notifications/project_notifications_providers.dart';
 /// Stored on this device only; turning one off cancels its pending
 /// notifications at once.
 ///
-/// With `FeatureFlags.focusTimer`: the "15 minutes before" toggle and, on
-/// Android when "Alarms & reminders" is off, a warning row that opens it
-/// (re-checked when the app comes back).
+/// With `FeatureFlags.focusTimer`: the "15 minutes before" toggle, the
+/// "Focus timer" work / break lengths (docs/FOCUS.md, default 50 / 10,
+/// break 0 = no breaks) and, on Android when "Alarms & reminders" is off, a
+/// warning row that opens it (re-checked when the app comes back).
 class SettingsScreen extends ConsumerStatefulWidget {
   const SettingsScreen({super.key});
 
@@ -171,10 +174,153 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               ],
             ),
           ),
+          if (focusTimer) const FocusTimerSettingsSection(),
           const ExportPlanSection(),
           const AdPrivacySettings(),
         ],
       ),
     );
   }
+}
+
+/// "Focus timer": the work and break lengths of the next focus sessions
+/// (5-minute steps; work 10–120 min, break 0–30 min, 0 = no breaks). Stored
+/// on this device; a running session keeps the lengths it started with.
+class FocusTimerSettingsSection extends ConsumerWidget {
+  const FocusTimerSettingsSection({super.key});
+
+  static const step = 5;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final settings = ref.watch(focusTimerSettingsProvider);
+    final notifier = ref.read(focusTimerSettingsProvider.notifier);
+    final theme = Theme.of(context);
+    final muted = theme.textTheme.bodyMedium?.copyWith(
+      color: theme.colorScheme.onSurfaceVariant,
+    );
+    final breakLabel = settings.hasBreaks
+        ? '${settings.breakMinutes} min'
+        : 'No breaks';
+    return Padding(
+      padding: const EdgeInsets.only(top: 24),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text('Focus timer', style: theme.textTheme.titleLarge),
+          const SizedBox(height: 4),
+          Text(
+            settings.hasBreaks
+                ? 'A block runs as work, then a break, until it ends.'
+                : 'A block runs as one stretch of work.',
+            key: const ValueKey('settings-focus-summary'),
+            style: muted,
+          ),
+          const SizedBox(height: 12),
+          Card(
+            margin: EdgeInsets.zero,
+            child: Column(
+              children: [
+                _MinutesRow(
+                  keyPrefix: 'settings-focus-work',
+                  emoji: '🎯',
+                  title: 'Work',
+                  value: '${settings.workMinutes} min',
+                  onMinus: settings.workMinutes > FocusTimerSettings.minWork
+                      ? () => notifier.set(
+                          settings.copyWith(
+                            workMinutes: settings.workMinutes - step,
+                          ),
+                        )
+                      : null,
+                  onPlus: settings.workMinutes < FocusTimerSettings.maxWork
+                      ? () => notifier.set(
+                          settings.copyWith(
+                            workMinutes: settings.workMinutes + step,
+                          ),
+                        )
+                      : null,
+                ),
+                _MinutesRow(
+                  keyPrefix: 'settings-focus-break',
+                  emoji: '☕',
+                  title: 'Break',
+                  value: breakLabel,
+                  onMinus: settings.breakMinutes > FocusTimerSettings.minBreak
+                      ? () => notifier.set(
+                          settings.copyWith(
+                            breakMinutes: settings.breakMinutes - step,
+                          ),
+                        )
+                      : null,
+                  onPlus: settings.breakMinutes < FocusTimerSettings.maxBreak
+                      ? () => notifier.set(
+                          settings.copyWith(
+                            breakMinutes: settings.breakMinutes + step,
+                          ),
+                        )
+                      : null,
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            'Used from the next session. A running one keeps its lengths.',
+            style: muted,
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _MinutesRow extends StatelessWidget {
+  final String keyPrefix;
+  final String emoji;
+  final String title;
+  final String value;
+  final VoidCallback? onMinus;
+  final VoidCallback? onPlus;
+
+  const _MinutesRow({
+    required this.keyPrefix,
+    required this.emoji,
+    required this.title,
+    required this.value,
+    required this.onMinus,
+    required this.onPlus,
+  });
+
+  @override
+  Widget build(BuildContext context) => ListTile(
+    key: ValueKey(keyPrefix),
+    leading: Text(emoji, style: const TextStyle(fontSize: 24)),
+    title: Text(title),
+    trailing: Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        IconButton(
+          key: ValueKey('$keyPrefix-minus'),
+          tooltip: 'Shorter',
+          onPressed: onMinus,
+          icon: const Icon(Icons.remove_circle_outline_rounded),
+        ),
+        SizedBox(
+          width: 76,
+          child: Text(
+            value,
+            key: ValueKey('$keyPrefix-value'),
+            textAlign: TextAlign.center,
+          ),
+        ),
+        IconButton(
+          key: ValueKey('$keyPrefix-plus'),
+          tooltip: 'Longer',
+          onPressed: onPlus,
+          icon: const Icon(Icons.add_circle_outline_rounded),
+        ),
+      ],
+    ),
+  );
 }

@@ -5,14 +5,17 @@ import 'package:uuid/uuid.dart';
 
 import '../../../core/utils/dates.dart';
 import '../../../core/utils/stamps.dart';
+import '../../../data/sync/string_store.dart';
 import '../../notifications/reminder_request.dart';
 import '../../notifications/scheduler/notification_scheduler.dart';
 import '../../projects/data/project_repository.dart';
 import '../../projects/domain/project_service.dart';
 import '../../projects/domain/sessions.dart';
 import '../../projects/models/time_block.dart';
+import '../data/focus_local_store.dart';
 import '../models/focus_session.dart';
 import 'focus_events.dart';
+import 'focus_phases.dart';
 import 'focus_rules.dart';
 
 /// The one "Block done" notification. Outside both the habit reminder
@@ -23,6 +26,29 @@ const kFocusNotificationId = -0x464F43; // "FOC"
 /// Payload prefix of the focus notification (`focus:<sessionId>`); a tap
 /// handler routes it to `/focus`.
 const kFocusPayloadPrefix = 'focus:';
+
+/// The phase change notifications ("Break time — 10 min", "Back to work")
+/// use the ids `kFocusPhaseNotificationIdBase - i` for
+/// `i < kFocusPhaseNotificationCap`, just below [kFocusNotificationId]
+/// (outside the habit and Projects ranges too).
+const kFocusPhaseNotificationIdBase = kFocusNotificationId - 1;
+
+/// At most this many phase change notifications are pending at once (the
+/// nearest ones). iOS keeps 64 pending notifications per app, shared with
+/// the habit reminders and the Projects notifications (≤ 32); the rest are
+/// scheduled by a later refresh (app resume, /focus tick, any focus event).
+const kFocusPhaseNotificationCap = 8;
+
+/// The ids [kFocusPhaseNotificationIdBase] … (cap − 1 below it).
+final List<int> kFocusPhaseNotificationIds = [
+  for (var i = 0; i < kFocusPhaseNotificationCap; i++)
+    kFocusPhaseNotificationIdBase - i,
+];
+
+/// Copy of the phase change notifications.
+String focusBreakTitle(Duration length) =>
+    'Break time — ${focusMinutesCeil(length)} min';
+const kFocusBackToWorkTitle = 'Back to work';
 
 /// Copy of the "Block done" notification.
 const kFocusDoneTitle = 'Block done';
@@ -37,14 +63,21 @@ String focusDoneBody(String label) => '$label is done. Take a breath.';
 /// * One active (running or paused) session per account:
 ///   [start] throws [FocusSessionActiveException] while one exists. If sync
 ///   ever brings two, [active] is the newest.
-/// * One local notification at `plannedEnd` while running; cancelled on
-///   pause, finish and abandon, rescheduled on resume.
+/// * One local notification at `plannedEnd` while running, plus one at
+///   each coming phase change (work / break, [focusPhases]); cancelled on
+///   pause, finish and abandon, rescheduled on resume and "Skip break".
+/// * The phase plan (work / break lengths of Settings, captured at
+///   [start], plus skipped breaks) is kept on the device in
+///   [FocusLocalStore], keyed by session id, never synced.
 /// * [finish] marks the session attended through
 ///   [ProjectService.setSessionAttended] (which grants the XP) when
 ///   [FocusAttendedRule] is met.
 class FocusService {
   final ProjectService projects;
   final NotificationScheduler scheduler;
+
+  /// Settings and the active session's phase plan (device-local).
+  final FocusLocalStore local;
   final DateTime Function() _now;
   final String Function() _newId;
 
@@ -57,9 +90,11 @@ class FocusService {
   FocusService({
     required this.projects,
     required this.scheduler,
+    FocusLocalStore? local,
     DateTime Function()? now,
     String Function()? idGenerator,
-  }) : _now = now ?? DateTime.now,
+  }) : local = local ?? FocusLocalStore(MemoryStringStore()),
+       _now = now ?? DateTime.now,
        _newId = idGenerator ?? const Uuid().v4;
 
   ProjectRepository get _repository => projects.repository;
@@ -106,6 +141,15 @@ class FocusService {
   bool hasFocusSession(String timeBlockId, DateTime date) =>
       sessionsFor(timeBlockId, date).isNotEmpty;
 
+  /// The phase plan of [s]: the one captured when it started on this
+  /// device, else [FocusPlan.plain] (started on another device).
+  FocusPlan planOf(FocusSession s) => local.plan(s.id) ?? FocusPlan.plain;
+
+  /// Where [s] is at [at] (default now): its current phase, the next one,
+  /// the cycle. `null` for a zero-length session.
+  FocusPhaseState? phaseOf(FocusSession s, [DateTime? at]) =>
+      focusPhaseAt(s, planOf(s), at ?? _now());
+
   /// The planned length of [block]'s sessions.
   static Duration blockLength(TimeBlock block) => Duration(
     minutes: block.endTime.minutesOfDay - block.startTime.minutesOfDay,
@@ -145,6 +189,7 @@ class FocusService {
   Future<FocusEvent?> refresh() async {
     final s = active;
     FocusEvent? done;
+    await local.prunePlans(keep: s?.id);
     if (s != null && s.isDueAt(_now())) {
       done = await _finish(s, reachedEnd: true);
     } else {
@@ -201,6 +246,8 @@ class FocusService {
       createdAt: now,
       updatedAt: nextStamp(now),
     );
+    // The plan first: listeners of the event (the widget bridge) read it.
+    await local.putPlan(s.id, FocusPlan.of(local.settings));
     await _save(s);
     _events.add(FocusEvent(FocusEventType.started, s));
     await _askPermissionOnce();
@@ -241,6 +288,21 @@ class FocusService {
     return r;
   }
 
+  /// Ends the current break now: the next work phase starts at once and
+  /// every later phase moves earlier (the block's end does not move).
+  /// Throws [StateError] when nothing is active or it is not on a break.
+  Future<FocusSession> skipBreak() async {
+    final s = _activeOrThrow();
+    final state = phaseOf(s);
+    if (state == null || !state.phase.isBreak) {
+      throw StateError('Not on a break: ${s.id}');
+    }
+    await local.putPlan(s.id, planOf(s).withSkip(state.focused.inSeconds));
+    _events.add(FocusEvent(FocusEventType.breakSkipped, s));
+    await _syncNotification();
+    return s;
+  }
+
   /// Finishes the active session now (or at its planned end if that has
   /// passed). Marks the session attended when [FocusAttendedRule] is met.
   /// Throws [StateError] when nothing is active.
@@ -256,6 +318,7 @@ class FocusService {
     final now = _now();
     final a = _ended(s, now, FocusOutcome.abandoned);
     await _save(a);
+    await local.deletePlan(a.id);
     _events.add(FocusEvent(FocusEventType.abandoned, a));
     await _syncNotification();
     return a;
@@ -271,6 +334,7 @@ class FocusService {
       planned: f.plannedLength,
     );
     await _save(f);
+    await local.deletePlan(f.id);
     if (attended) {
       try {
         await projects.setSessionAttended(f.timeBlockId, f.date, true);
@@ -330,26 +394,44 @@ class FocusService {
     }
   }
 
-  /// Schedules "Block done" for the running session, else cancels it.
-  /// Serialised so fast taps cannot reorder schedule / cancel.
+  /// Schedules "Block done" and the coming phase changes for the running
+  /// session, else cancels them all. Serialised so fast taps cannot reorder
+  /// schedule / cancel.
   Future<void> _syncNotification() {
     return _notificationQueue = _notificationQueue.then((_) async {
       try {
         final s = active;
         if (s == null || !s.isRunning) {
-          await scheduler.cancel(const [kFocusNotificationId]);
+          await scheduler.cancel([
+            kFocusNotificationId,
+            ...kFocusPhaseNotificationIds,
+          ]);
           return;
         }
+        final label = labelOf(s.timeBlockId);
+        final phases = focusPhaseRequests(
+          s,
+          planOf(s),
+          now: _now(),
+          label: label,
+        );
+        final used = {for (final r in phases) r.id};
+        final stale = [
+          for (final id in kFocusPhaseNotificationIds)
+            if (!used.contains(id)) id,
+        ];
+        if (stale.isNotEmpty) await scheduler.cancel(stale);
         await scheduler.schedule([
           ReminderRequest(
             id: kFocusNotificationId,
             habitId: '$kFocusPayloadPrefix${s.id}',
             slot: 0,
             title: kFocusDoneTitle,
-            body: focusDoneBody(labelOf(s.timeBlockId)),
+            body: focusDoneBody(label),
             repeat: ReminderRepeat.once,
             firstFire: focusNotificationTime(s.plannedEnd),
           ),
+          ...phases,
         ]);
       } on Object catch (e) {
         debugPrint('Focus: notification update failed: $e');
@@ -359,4 +441,42 @@ class FocusService {
 
   static DateTime _min(DateTime a, DateTime b) =>
       a.toUtc().isBefore(b.toUtc()) ? a.toUtc() : b.toUtc();
+}
+
+/// The phase change notifications of the running session [s] under [plan]
+/// after [now]: one per phase that starts later (the first work phase never
+/// gets one), nearest first, at most [kFocusPhaseNotificationCap]. Pure.
+List<ReminderRequest> focusPhaseRequests(
+  FocusSession s,
+  FocusPlan plan, {
+  required DateTime now,
+  required String label,
+}) {
+  if (!s.isRunning) return const [];
+  final phases = focusPhases(plan, s.plannedLength);
+  final out = <ReminderRequest>[];
+  for (var i = 1; i < phases.length; i++) {
+    if (out.length >= kFocusPhaseNotificationCap) break;
+    final p = phases[i];
+    final at = focusWallTime(s, p.start);
+    if (!at.isAfter(now.toUtc())) continue;
+    final end = formatClock(focusNotificationTime(focusWallTime(s, p.end)));
+    final last = i == phases.length - 1;
+    out.add(
+      ReminderRequest(
+        id: kFocusPhaseNotificationIdBase - out.length,
+        habitId: '$kFocusPayloadPrefix${s.id}',
+        slot: i,
+        title: p.isBreak ? focusBreakTitle(p.length) : kFocusBackToWorkTitle,
+        body: p.isBreak
+            ? (last
+                  ? 'Step away for a moment. $label ends at $end.'
+                  : 'Step away for a moment. Back to work at $end.')
+            : '$label · cycle ${p.cycle} of ${phases.last.cycle}.',
+        repeat: ReminderRepeat.once,
+        firstFire: focusNotificationTime(at),
+      ),
+    );
+  }
+  return out;
 }

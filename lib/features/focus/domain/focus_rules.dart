@@ -40,6 +40,13 @@ DateTime focusNotificationTime(DateTime plannedEnd) {
   return floor == l ? floor : floor.add(const Duration(seconds: 1));
 }
 
+/// Local wall-clock `HH:mm` of [t] (seconds dropped).
+String formatClock(DateTime t) {
+  final l = t.toLocal();
+  return '${l.hour.toString().padLeft(2, '0')}:'
+      '${l.minute.toString().padLeft(2, '0')}';
+}
+
 /// `mm:ss`, or `h:mm:ss` from an hour, for a countdown.
 String formatCountdown(Duration d) {
   final s = d.isNegative ? 0 : d.inSeconds;

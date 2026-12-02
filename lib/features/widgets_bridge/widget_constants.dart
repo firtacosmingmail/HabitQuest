@@ -26,9 +26,11 @@ abstract final class WidgetConstants {
   static const toggleQueueKey = 'hq_widget_toggle_queue';
 
   /// Version of the snapshot JSON. Bumped on breaking schema changes.
-  /// 2: the `focus` object (Focus widget) was added. Readers accept any
-  /// version and ignore unknown fields.
-  static const snapshotSchemaVersion = 2;
+  /// 2: the `focus` object (Focus widget) was added. 3: the focus
+  /// session's work / break phases (`phased`, `phase`, `phaseEndsAt`,
+  /// `phases`, …), backward compatible. Readers accept any version and
+  /// ignore unknown fields.
+  static const snapshotSchemaVersion = 3;
 
   /// Key of the Work split widget snapshot: ONE JSON string (schema in
   /// `docs/WIDGETS.md`, "Work split widget"). Separate from [snapshotKey]

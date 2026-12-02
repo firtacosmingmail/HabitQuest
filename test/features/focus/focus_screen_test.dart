@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:habit_quest/core/config/feature_flags.dart';
 import 'package:habit_quest/core/router/app_router.dart';
+import 'package:habit_quest/features/focus/domain/focus_phases.dart';
 import 'package:habit_quest/features/focus/domain/focus_service.dart';
 import 'package:habit_quest/features/focus/focus_providers.dart';
 import 'package:habit_quest/features/focus/models/focus_session.dart';
@@ -29,6 +30,7 @@ void main() {
     WidgetTester tester,
     String location, {
     FeatureFlags flags = FeatureFlags.all,
+    FocusTimerSettings settings = plainTimer,
   }) => pumpHabitQuestApp(
     tester,
     initialLocation: location,
@@ -37,6 +39,7 @@ void main() {
     overrides: [
       featureFlagsProvider.overrideWithValue(flags),
       notificationSchedulerProvider.overrideWithValue(scheduler),
+      focusLocalStoreProvider.overrideWithValue(focusLocalStore(settings)),
     ],
   );
 
@@ -203,6 +206,129 @@ void main() {
     testWidgets('no button when the flag is off', (tester) async {
       await pump(tester, '/projects/p1', flags: FeatureFlags.off);
       expect(find.textContaining('Start focus'), findsNothing);
+    });
+  });
+
+  group('work and break phases', () {
+    const phase = ValueKey('focus-phase');
+    const cycle = ValueKey('focus-cycle');
+    const skip = ValueKey('focus-skip-break');
+    const s25 = FocusTimerSettings(workMinutes: 25, breakMinutes: 5);
+
+    String rich(Key key) => (find.byKey(key).evaluate().single.widget as Text)
+        .textSpan!
+        .toPlainText();
+
+    testWidgets('shows the phase, its countdown, the cycle and the block '
+        'time left; notifications for every phase change', (tester) async {
+      await pump(
+        tester,
+        '/focus/start?block=b1&date=2026-01-05',
+        settings: s25,
+      );
+      await tester.pumpAndSettle();
+      // 60 min at 25/5: work 25, break 5, work 25, break 5 (cut at the end).
+      expect(text(phase), 'Work');
+      expect(text(cycle), 'Cycle 1 of 2');
+      expect(text(remaining), '25:00');
+      expect(text(status), 'Until 10:25');
+      expect(
+        rich(const ValueKey('focus-block-left')),
+        '1:00:00 left in the block',
+      );
+      expect(find.byKey(skip), findsNothing);
+      expect(scheduler.pending.keys.toSet(), {
+        kFocusNotificationId,
+        ...kFocusPhaseNotificationIds.take(3),
+      });
+      final breakTime = scheduler.pending[kFocusPhaseNotificationIdBase]!;
+      expect(breakTime.title, 'Break time — 5 min');
+      expect(breakTime.firstFire, DateTime(2026, 1, 5, 10, 25));
+      expect(
+        scheduler.pending[kFocusPhaseNotificationIdBase - 1]!.title,
+        'Back to work',
+      );
+
+      await tickAfter(tester, const Duration(minutes: 26));
+      expect(text(phase), 'Break');
+      expect(text(remaining), '04:00');
+      expect(text(status), 'Until 10:30');
+      expect(find.byKey(skip), findsOneWidget);
+    });
+
+    testWidgets('pause freezes the phase; resume moves it', (tester) async {
+      await pump(
+        tester,
+        '/focus/start?block=b1&date=2026-01-05',
+        settings: s25,
+      );
+      await tester.pumpAndSettle();
+      await tickAfter(tester, const Duration(minutes: 20));
+      await tester.tap(find.byKey(const ValueKey('focus-pause')));
+      await tester.pumpAndSettle();
+      expect(scheduler.pending, isEmpty);
+      await tickAfter(tester, const Duration(minutes: 10));
+      expect(text(phase), 'Work');
+      expect(text(remaining), '05:00');
+      await tester.tap(find.byKey(const ValueKey('focus-resume')));
+      await tester.pumpAndSettle();
+      expect(text(status), 'Until 10:35');
+      expect(
+        scheduler.pending[kFocusPhaseNotificationIdBase]!.firstFire,
+        DateTime(2026, 1, 5, 10, 35),
+      );
+    });
+
+    testWidgets('Skip break starts the next work phase at once', (
+      tester,
+    ) async {
+      await pump(
+        tester,
+        '/focus/start?block=b1&date=2026-01-05',
+        settings: s25,
+      );
+      await tester.pumpAndSettle();
+      await tickAfter(tester, const Duration(minutes: 26));
+      await tester.tap(find.byKey(skip));
+      await tester.pumpAndSettle();
+      // Work 26–51, break 51–56, work 56–60.
+      expect(text(phase), 'Work');
+      expect(text(cycle), 'Cycle 2 of 3');
+      expect(text(remaining), '25:00');
+      expect(text(status), 'Until 10:51');
+      expect(
+        rich(const ValueKey('focus-block-left')),
+        '34:00 left in the block',
+      );
+      expect(
+        scheduler.pending[kFocusPhaseNotificationIdBase]!.firstFire,
+        DateTime(2026, 1, 5, 10, 51),
+      );
+    });
+
+    testWidgets('a running session keeps its lengths when Settings change', (
+      tester,
+    ) async {
+      final c = await pump(
+        tester,
+        '/focus/start?block=b1&date=2026-01-05',
+        settings: s25,
+      );
+      await tester.pumpAndSettle();
+      await c
+          .read(focusTimerSettingsProvider.notifier)
+          .set(const FocusTimerSettings(workMinutes: 10, breakMinutes: 30));
+      await tickAfter(tester, const Duration(seconds: 1));
+      expect(text(cycle), 'Cycle 1 of 2');
+      expect(text(status), 'Until 10:25');
+    });
+
+    testWidgets('break 0: the plain timer, no phase line', (tester) async {
+      await pump(tester, '/focus/start?block=b1&date=2026-01-05');
+      await tester.pumpAndSettle();
+      expect(find.byKey(phase), findsNothing);
+      expect(find.byKey(const ValueKey('focus-block-left')), findsNothing);
+      expect(text(remaining), '1:00:00');
     });
   });
 }
