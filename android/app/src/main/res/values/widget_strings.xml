@@ -47,6 +47,10 @@
     <string name="widget_focus_now">Now</string>
     <string name="widget_focus_until">Until %1$s</string>
     <string name="widget_focus_paused">Paused</string>
+    <string name="widget_focus_work_until">Work %1$d/%2$d · until %3$s</string>
+    <string name="widget_focus_break_until">Break · until %1$s</string>
+    <string name="widget_focus_paused_work">Paused · Work</string>
+    <string name="widget_focus_paused_break">Paused · Break</string>
     <string name="widget_focus_tomorrow">Tomorrow</string>
     <string name="widget_focus_empty">No next block</string>
     <string name="widget_focus_empty_hint">Plan a time block in a project to see it here.</string>

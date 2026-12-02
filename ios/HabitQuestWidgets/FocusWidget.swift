@@ -20,6 +20,33 @@ struct FocusSnapshot: Decodable {
     let paused: Bool?
     let pausedAt: Date?
     let remainingSeconds: Int?
+    // Snapshot v3 (work / break phases); all missing in older snapshots.
+    let phased: Bool?
+    /// `work` or `break` at the write time (what a paused session shows).
+    let phase: String?
+    /// Paused: the frozen time left in `phase`.
+    let phaseRemainingSeconds: Int?
+    let cycles: Int?
+    /// Running: the phases from the write time to the block's end.
+    let phases: [Phase]?
+
+    /// The phase at [date] (`nil` for a plain timer or past the last one).
+    func phase(at date: Date) -> Phase? {
+      guard phased == true else { return nil }
+      return (phases ?? []).first { ($0.endsAt ?? .distantPast) > date && $0.startsAt != nil }
+    }
+
+    var isPhased: Bool { phased == true }
+  }
+
+  /// One work or break phase of the running session.
+  struct Phase: Decodable, Hashable {
+    let kind: String?
+    let cycle: Int?
+    let startsAt: Date?
+    let endsAt: Date?
+
+    var isBreak: Bool { kind == "break" }
   }
 
   struct Block: Decodable, Hashable {
@@ -91,8 +118,9 @@ enum FocusSnapshotStore {
 /// What the widget shows at one moment.
 enum FocusContent: Hashable {
   case signedOut
-  /// Counting down to `plannedEnd`.
-  case running(FocusSnapshot.Session)
+  /// Counting down to the current phase's end (`plannedEnd` for a plain
+  /// timer, `phase == nil`).
+  case running(FocusSnapshot.Session, phase: FocusSnapshot.Phase?)
   /// Frozen at `remaining` seconds.
   case paused(FocusSnapshot.Session, remaining: Int)
   /// No session: the next block (`inProgress` when it has started).
@@ -104,7 +132,9 @@ enum FocusContent: Hashable {
     .init(
       label: "Draft chapter", project: "Book", color: 0xFF7C_4DFF,
       startedAt: Date(), plannedEnd: Date().addingTimeInterval(25 * 60), paused: false,
-      pausedAt: nil, remainingSeconds: nil))
+      pausedAt: nil, remainingSeconds: nil, phased: nil, phase: nil, phaseRemainingSeconds: nil,
+      cycles: nil, phases: nil),
+    phase: nil)
 
   fileprivate static func from(_ root: FocusRootSnapshot?, at date: Date) -> FocusContent {
     guard let root, root.state == WidgetConstants.stateOk || root.state == WidgetConstants.stateNoHabits
@@ -113,13 +143,14 @@ enum FocusContent: Hashable {
     if let s = focus.session {
       if s.paused == true || s.pausedAt != nil {
         let remaining =
-          s.remainingSeconds
+          (s.isPhased ? s.phaseRemainingSeconds : nil)
+          ?? s.remainingSeconds
           ?? max(0, Int(s.plannedEnd.timeIntervalSince(s.pausedAt ?? date)))
         return .paused(s, remaining: remaining)
       }
       // Past its planned end the app finishes it on its next run; show
       // what comes next meanwhile.
-      if s.plannedEnd > date { return .running(s) }
+      if s.plannedEnd > date { return .running(s, phase: s.phase(at: date)) }
     }
     if let b = (focus.next ?? []).first(where: { $0.endsAt > date }) {
       return .next(b, inProgress: b.startsAt <= date)
@@ -131,12 +162,16 @@ enum FocusContent: Hashable {
   fileprivate static func changes(_ root: FocusRootSnapshot?, after date: Date) -> [Date] {
     guard let focus = root?.focus, focus.enabled == true else { return [] }
     var out: [Date] = []
-    if let s = focus.session, s.paused != true, s.pausedAt == nil { out.append(s.plannedEnd) }
+    if let s = focus.session, s.paused != true, s.pausedAt == nil {
+      out.append(s.plannedEnd)
+      // Each phase end: a new entry counts down the next phase.
+      if s.isPhased { out += (s.phases ?? []).compactMap(\.endsAt) }
+    }
     for b in focus.next ?? [] {
       out.append(b.startsAt)
       out.append(b.endsAt)
     }
-    return Array(Set(out.filter { $0 > date })).sorted().prefix(12).map { $0 }
+    return Array(Set(out.filter { $0 > date })).sorted().prefix(24).map { $0 }
   }
 }
 
@@ -162,7 +197,8 @@ struct FocusProvider: TimelineProvider {
     completion(FocusEntry(date: now, content: .from(root, at: now)))
   }
 
-  /// Entries now, at the session's planned end, at each next block's start
+  /// Entries now, at the session's planned end and phase ends (work /
+  /// break), at each next block's start
   /// and end, and at the next midnight (the day labels change). The app
   /// reloads this kind on every focus event.
   func getTimeline(in context: Context, completion: @escaping (Timeline<FocusEntry>) -> Void) {
@@ -270,7 +306,7 @@ struct FocusWidgetView: View {
 
   private var accent: Color {
     switch entry.content {
-    case .running(let s), .paused(let s, _): return focusTint(s.color)
+    case .running(let s, _), .paused(let s, _): return focusTint(s.color)
     case .next(let b, _): return focusTint(b.color)
     default: return WidgetPalette.brand
     }
@@ -292,12 +328,12 @@ struct FocusWidgetView: View {
           .lineLimit(2)
       }
       .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
-    case .running(let s):
-      sessionView(s, status: "Until \(clock(s.plannedEnd))") {
-        countdown(to: s.plannedEnd)
+    case .running(let s, let phase):
+      sessionView(s, status: runningStatus(s, phase)) {
+        countdown(to: phase?.endsAt ?? s.plannedEnd)
       }
     case .paused(let s, let remaining):
-      sessionView(s, status: "Paused") {
+      sessionView(s, status: pausedStatus(s)) {
         Text(frozen(remaining))
       }
     case .next(let b, let inProgress):
@@ -397,17 +433,17 @@ struct FocusWidgetView: View {
       case .empty:
         Label("Focus", systemImage: "timer").font(.headline)
         Text("No next block").font(.caption)
-      case .running(let s):
+      case .running(let s, let phase):
         Label(lockTitle(s.label, s.project), systemImage: "timer").font(.headline).lineLimit(1)
-        countdown(to: s.plannedEnd)
+        countdown(to: phase?.endsAt ?? s.plannedEnd)
           .font(.system(.title3, design: .rounded).weight(.bold).monospacedDigit())
           .lineLimit(1)
-        Text("Until \(clock(s.plannedEnd))").font(.caption)
+        Text(runningStatus(s, phase)).font(.caption).lineLimit(1)
       case .paused(let s, let remaining):
         Label(lockTitle(s.label, s.project), systemImage: "timer").font(.headline).lineLimit(1)
         Text(frozen(remaining))
           .font(.system(.title3, design: .rounded).weight(.bold).monospacedDigit())
-        Text("Paused").font(.caption)
+        Text(pausedStatus(s)).font(.caption)
       case .next(let b, let inProgress):
         Label(inProgress ? "Now" : "Next block", systemImage: "timer").font(.headline)
         Text(lockTitle(b.label, b.project)).font(.caption).lineLimit(1)
@@ -419,6 +455,20 @@ struct FocusWidgetView: View {
       }
     }
     .frame(maxWidth: .infinity, alignment: .leading)
+  }
+
+  /// "Until 10:30" for a plain timer; "Work 2/3 · until 10:50" or
+  /// "Break · until 11:00" (the phase's end) with work / break phases.
+  private func runningStatus(_ s: FocusSnapshot.Session, _ phase: FocusSnapshot.Phase?) -> String {
+    guard let phase, let end = phase.endsAt else { return "Until \(clock(s.plannedEnd))" }
+    if phase.isBreak { return "Break · until \(clock(end))" }
+    return "Work \(phase.cycle ?? 1)/\(s.cycles ?? 1) · until \(clock(end))"
+  }
+
+  /// "Paused", or "Paused · Work" / "Paused · Break" with phases.
+  private func pausedStatus(_ s: FocusSnapshot.Session) -> String {
+    guard s.isPhased else { return "Paused" }
+    return s.phase == "break" ? "Paused · Break" : "Paused · Work"
   }
 
   private func lockTitle(_ label: String?, _ project: String?) -> String {

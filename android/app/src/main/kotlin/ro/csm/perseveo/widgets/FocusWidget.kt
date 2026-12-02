@@ -162,13 +162,10 @@ private fun FocusContentView(content: FocusSnapshot.Content) {
                     Spacer(GlanceModifier.height(4.dp))
                     Titles(s.label, s.project, small)
                     AndroidRemoteViews(
-                        remoteViews = chronometer(context, s.plannedEndMs, s.color, timerSize(small)),
+                        remoteViews = chronometer(context, content.endMs, s.color, timerSize(small)),
                         modifier = GlanceModifier.fillMaxWidth(),
                     )
-                    Secondary(
-                        context.getString(R.string.widget_focus_until, clock(s.plannedEndMs)),
-                        maxLines = 1,
-                    )
+                    Secondary(runningStatus(context, content), maxLines = 1)
                 }
                 is FocusSnapshot.Content.Paused -> {
                     val s = content.session
@@ -184,7 +181,7 @@ private fun FocusContentView(content: FocusSnapshot.Content) {
                         ),
                         maxLines = 1,
                     )
-                    Secondary(context.getString(R.string.widget_focus_paused), maxLines = 1)
+                    Secondary(pausedStatus(context, s), maxLines = 1)
                 }
                 is FocusSnapshot.Content.Next -> {
                     val b = content.block
@@ -252,15 +249,12 @@ private fun CompactContentView(content: FocusSnapshot.Content, narrow: Boolean) 
                 is FocusSnapshot.Content.Running -> {
                     val s = content.session
                     CompactTitle(s.label)
-                    Secondary(
-                        withProject(context.getString(R.string.widget_focus_until, clock(s.plannedEndMs)), s, narrow),
-                        maxLines = 1,
-                    )
+                    Secondary(withProject(runningStatus(context, content), s, narrow), maxLines = 1)
                 }
                 is FocusSnapshot.Content.Paused -> {
                     val s = content.session
                     CompactTitle(s.label)
-                    Secondary(withProject(context.getString(R.string.widget_focus_paused), s, narrow), maxLines = 1)
+                    Secondary(withProject(pausedStatus(context, s), s, narrow), maxLines = 1)
                 }
                 is FocusSnapshot.Content.Next -> {
                     val b = content.block
@@ -292,7 +286,7 @@ private fun CompactContentView(content: FocusSnapshot.Content, narrow: Boolean) 
                 AndroidRemoteViews(
                     remoteViews = chronometer(
                         context,
-                        s.plannedEndMs,
+                        content.endMs,
                         s.color,
                         compactTimerSize(narrow),
                         R.layout.widget_focus_chronometer_compact,
@@ -325,6 +319,29 @@ private fun CompactTitle(text: String, color: androidx.glance.unit.ColorProvider
         maxLines = 1,
     )
 }
+
+/**
+ * The state line of a running session: "Until 10:30" for a plain timer,
+ * "Work 2/3 · until 10:50" or "Break · until 11:00" (the phase's end) with
+ * work / break phases.
+ */
+private fun runningStatus(context: Context, c: FocusSnapshot.Content.Running): String {
+    val p = c.phase ?: return context.getString(R.string.widget_focus_until, clock(c.session.plannedEndMs))
+    return if (p.isBreak) {
+        context.getString(R.string.widget_focus_break_until, clock(p.endsAtMs))
+    } else {
+        context.getString(R.string.widget_focus_work_until, p.cycle, c.session.cycles, clock(p.endsAtMs))
+    }
+}
+
+/** "Paused", or "Paused · Work" / "Paused · Break" with phases. */
+private fun pausedStatus(context: Context, s: FocusSnapshot.Session): String = context.getString(
+    when {
+        !s.phased -> R.string.widget_focus_paused
+        s.phase == FocusSnapshot.PHASE_BREAK -> R.string.widget_focus_paused_break
+        else -> R.string.widget_focus_paused_work
+    },
+)
 
 /** "Until 10:30 · Book": the project after the state when it differs from the label. */
 private fun withProject(state: String, s: FocusSnapshot.Session, narrow: Boolean): String {
@@ -378,9 +395,10 @@ private fun Secondary(text: String, maxLines: Int) {
 private fun timerSize(small: Boolean): TextUnit = if (small) 28.sp else 34.sp
 
 /**
- * A countdown [android.widget.Chronometer] to [plannedEndMs]. Its base is on
- * the elapsed-realtime clock, so it keeps ticking (and survives wall-clock
- * changes) with no widget update. At [plannedEndMs] a scheduled update
+ * A countdown [android.widget.Chronometer] to [plannedEndMs] (the current
+ * phase's end with work / break phases). Its base is on the
+ * elapsed-realtime clock, so it keeps ticking (and survives wall-clock
+ * changes) with no widget update. At that end a scheduled update
  * ([FocusWidgetReceiver.onUpdate]) replaces it before it goes negative.
  */
 private fun chronometer(
@@ -431,7 +449,7 @@ class FocusWidgetReceiver : HomeWidgetGlanceWidgetReceiver<FocusWidget>() {
 
     /**
      * Re-render at the moments the content changes by itself (the session's
-     * planned end, each next block's start and end) and at the next local
+     * planned end and phase ends, each next block's start and end) and at the next local
      * midnights (the "Today"/"Tomorrow" labels), through home_widget's
      * [HomeWidgetScheduler] (exact when allowed). Every update ends here
      * again, so the chain is re-armed from the latest snapshot.
