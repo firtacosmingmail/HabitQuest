@@ -289,10 +289,14 @@ void main() {
       return list;
     }
 
-    test('start captures the plan locally and schedules every phase '
-        'change plus Block done', () async {
+    test('start writes the plan into the synced session (not the local '
+        'store) and schedules every phase change plus Block done', () async {
       final s = await p.focus.start(timeBlockId: 'b1', date: focusMonday);
-      expect(p.local.plan(s.id), FocusPlan.of(s25));
+      expect((s.workMinutes, s.breakMinutes), (25, 5));
+      expect(s.skippedBreaks, isEmpty);
+      expect(p.repo.getFocusSessionRecord(s.id), s);
+      expect(p.focus.planOf(s), FocusPlan.of(s25));
+      expect(p.local.plan(s.id), isNull); // focus_local is no longer written
       expect(phaseNotifications(), [
         ('Break time — 5 min', DateTime(2026, 1, 5, 10, 25)),
         ('Back to work', DateTime(2026, 1, 5, 10, 30)),
@@ -350,10 +354,16 @@ void main() {
       final s = await p.focus.start(timeBlockId: 'b1', date: focusMonday);
       await expectLater(p.focus.skipBreak(), throwsStateError);
       p.clock.advance(const Duration(minutes: 26));
-      await p.focus.skipBreak();
+      final k = await p.focus.skipBreak();
       await pumpEventQueue();
       expect(pEvents.last.type, FocusEventType.breakSkipped);
-      final st = p.focus.phaseOf(s)!;
+      expect(pEvents.last.session, k);
+      // The skip is on the synced session, with a newer updatedAt (LWW).
+      expect(k.skippedBreaks, [26 * 60]);
+      expect(k.updatedAt.isAfter(s.updatedAt), isTrue);
+      expect(p.focus.active, k);
+      expect(p.local.plan(s.id), isNull);
+      final st = p.focus.phaseOf(k)!;
       expect(st.phase.isWork, isTrue);
       expect((st.phase.cycle, st.cycles), (2, 3));
       expect(p.focus.active!.plannedEnd, s.plannedEnd);
@@ -378,12 +388,53 @@ void main() {
       expect(done.attended, isTrue);
     });
 
-    test('a session without a plan here (another device) is a plain '
-        'timer', () async {
-      final s = await p.focus.start(timeBlockId: 'b1', date: focusMonday);
-      await p.local.deletePlan(s.id);
+    /// A session as written before the plan was synced (or by an older
+    /// app): no workMinutes / breakMinutes / skippedBreaks.
+    Future<FocusSession> legacySession() async {
+      final s = FocusSessionFixture.running(
+        const Duration(hours: 1),
+      ).copyWith(updatedAt: focusMonday.add(const Duration(seconds: 1)));
+      await p.repo.save(ProjectRecords(focusSessions: [s]));
+      return s;
+    }
+
+    test('a session without a synced or a local plan (older app) is a '
+        'plain timer', () async {
+      final s = await legacySession();
+      expect(s.hasPlan, isFalse);
       expect(p.focus.planOf(s), FocusPlan.plain);
       expect(p.focus.phaseOf(s)!.hasPhases, isFalse);
+    });
+
+    test('a session from before the plan was synced falls back to its '
+        'local plan', () async {
+      final s = await legacySession();
+      await p.local.putPlan(s.id, FocusPlan.of(s25));
+      expect(p.focus.planOf(s), FocusPlan.of(s25));
+      p.clock.advance(const Duration(minutes: 26));
+      expect(p.focus.phaseOf(s)!.phase.isBreak, isTrue);
+    });
+
+    test('the synced plan wins over a local one', () async {
+      final s = await legacySession();
+      await p.local.putPlan(s.id, FocusPlan.of(s25));
+      final synced = const FocusPlan(workMinutes: 50, breakMinutes: 10)
+          .applyTo(s);
+      expect(p.focus.planOf(synced).workMinutes, 50);
+    });
+
+    test('Skip break on a legacy session moves its local plan onto the '
+        'synced session', () async {
+      final s = await legacySession();
+      await p.local.putPlan(s.id, FocusPlan.of(s25));
+      p.clock.advance(const Duration(minutes: 27));
+      final k = await p.focus.skipBreak();
+      expect((k.workMinutes, k.breakMinutes), (25, 5));
+      expect(k.skippedBreaks, [27 * 60]);
+      expect(p.repo.getFocusSessionRecord(s.id), k);
+      // Refreshing prunes nothing while it runs; the synced plan is used.
+      await p.focus.refresh();
+      expect(p.focus.planOf(k).skippedBreaks, [27 * 60]);
     });
 
     test('at most kFocusPhaseNotificationCap phase notifications', () async {

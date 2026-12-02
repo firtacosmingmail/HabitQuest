@@ -15,7 +15,7 @@ This page is the contract for the work that builds on it: **Reminders**
 ```
 lib/features/focus/
   models/focus_session.dart   FocusSession, FocusOutcome
-  data/focus_local_store.dart FocusLocalStore (device-local: work/break settings, the active session's phase plan)
+  data/focus_local_store.dart FocusLocalStore (device-local: work/break settings; legacy per-session plans, read-only fallback)
   domain/focus_phases.dart    FocusTimerSettings, FocusPlan, focusPhases, focusPhaseAt, focusWallTime (pure)
   domain/focus_rules.dart     FocusAttendedRule (the attended rule), focusNotificationTime, formatClock, formatCountdown
   domain/focus_events.dart    FocusEvent, FocusEventType, FocusSessionActiveException
@@ -41,6 +41,9 @@ derived from the fields and a clock.
 | `pausedSeconds` | int ≥ 0 | Pauses that are over (the current one excluded). |
 | `endedAt` | UTC timestamp or `null` | Set when finished / abandoned (capped at `plannedEnd`). |
 | `outcome` | `"finished"` \| `"abandoned"` \| `null` | `null` while active. |
+| `workMinutes` | int or `null` | The work phase length captured at start (synced plan, see "Work and break phases"). `null`: no synced plan. |
+| `breakMinutes` | int or `null` | The break length captured at start (0 = no breaks); `null` exactly when `workMinutes` is. |
+| `skippedBreaks` | int list or `null` | Focused seconds at which "Skip break" cut a break short, ascending; `null` without a plan (`[]` with one). |
 | `createdAt`, `updatedAt`, `deletedAt` | UTC timestamps | LWW fields, like the projects records. |
 
 States: **running** (`endedAt == null && pausedAt == null`), **paused**
@@ -66,15 +69,44 @@ is work 50, break 10, work 30).
 and **Break** 0–30 min, 5-minute steps, defaults **50 / 10**. Break **0 =
 no breaks**: one work phase, the plain timer as before. Stored **on the
 device** (`FocusLocalStore`, hive box `focus_local`, key `settings`), like
-the notification toggles: not synced, no backend or migration change.
+the notification toggles: the settings are not synced (each session's plan
+is, below).
 
-**Where the config is captured:** `FocusService.start` saves a `FocusPlan`
-(the work / break minutes of Settings at that moment) under
-`plan:<sessionId>` in the same local box, **before** the session is saved.
-A settings change mid-session does not touch it; the next session uses the
-new values. "Skip break" appends the skip moment to the plan. The plan is
-deleted on finish / abandon, and `refresh()` prunes the plans of sessions
-that are no longer active (e.g. ended on another device).
+**Where the config is captured (synced, 2026-12-04):** `FocusService.start`
+writes the `FocusPlan` (the work / break minutes of Settings at that
+moment) **into the session itself**: `workMinutes`, `breakMinutes`,
+`skippedBreaks: []`. The session syncs like any other write, so every
+device runs the same phases. A settings change mid-session does not touch
+it; the next session uses the new values. **"Skip break"** appends the skip
+moment to `skippedBreaks` and saves the session with a newer `updatedAt`
+(LWW), so the other devices shift their phases too.
+
+**Which plan a session uses** (`FocusService.planOf`):
+
+1. the plan synced on the session (`workMinutes != null`);
+2. else the device-local plan `plan:<sessionId>` in the `focus_local` box,
+   for a session started **before** this change (those were only stored
+   there);
+3. else `FocusPlan.plain` (one work phase): e.g. a session started by an
+   older app version on another device.
+
+The local plans are **no longer written** (only read as that fallback).
+"Skip break" on such an older session moves its local plan onto the synced
+session. They are still deleted on finish / abandon, and `refresh()` prunes
+the plans of sessions that are no longer active.
+
+**Older app versions** keep syncing: they neither send nor read the plan
+keys. The server keeps the stored plan when a write omits all three keys
+(`supabase/API.md` "FocusSession"), and the app does the same when it pulls
+a session without a plan while its local copy has one
+(`ProjectService.applyRemote`): a plan is never removed by sync. On an
+older app the session is a plain timer, as before.
+
+**Remote changes** (a start, a pause, a Skip break on another device)
+arrive through `ProjectService.remoteChanges`; `FocusService` turns them
+into a `synced` event and reschedules the phase notifications and "Block
+done", `/focus` rebuilds (it watches `activeFocusSessionProvider`) and the
+widget bridge rebuilds the snapshot (it listens to `service.events`).
 
 **How phases are computed** (`focus_phases.dart`, pure, no ticking
 counter): from the session's **focused time** `focusedAt(now)` (elapsed
@@ -95,14 +127,12 @@ minus pauses, frozen while paused, capped at the end) and its
 
 So the phases survive the app being killed, a pause, a resume, and a clock
 that jumps (the data are only `startedAt`, `pausedSeconds`, `pausedAt`,
-`plannedEnd` and the local plan).
+`plannedEnd` and the plan).
 
-**A session started on another device** has no plan on this one and runs
-as a plain timer here (one work phase); its "Block done" time and the
-attended rule are the same everywhere. Sharing the phases across devices
-would need a synced field on `focus_sessions` (e.g. `workMinutes`,
-`breakMinutes`, `skippedBreaks`); **not added**, on purpose (no backend
-change in this task).
+**A session started on another device** carries its plan and shows the
+same phases here. Only a session without a synced plan (started by an older
+app, or before this change on another device) runs as a plain timer; its
+"Block done" time and the attended rule are the same everywhere.
 
 ## The attended rule
 
@@ -141,8 +171,8 @@ bad input throws `ArgumentError`.
 | `Future<FocusSession> resume()` | Moves `plannedEnd` by the pause, adds it to `pausedSeconds`, reschedules. |
 | `Future<FocusEvent> finish()` | Ends with `finished`; applies the attended rule (see `event.attended`). |
 | `Future<FocusSession> abandon()` | Ends with `abandoned`; never attended. Deletes the session's local plan. |
-| `Future<FocusSession> skipBreak()` | During a break (running or paused): the next work phase starts now (the plan records the skip); `StateError` otherwise. Event `breakSkipped`; notifications rescheduled. |
-| `FocusPlan planOf(session)` | The local plan, else `FocusPlan.plain`. |
+| `Future<FocusSession> skipBreak()` | During a break (running or paused): the next work phase starts now (the skip is appended to the session's synced `skippedBreaks`, `updatedAt` bumped); `StateError` otherwise. Event `breakSkipped`; notifications rescheduled. |
+| `FocusPlan planOf(session)` | The plan synced on the session, else the legacy local plan, else `FocusPlan.plain`. |
 | `FocusPhaseState? phaseOf(session, [at])` | The phase now (or at `at`). |
 | `Future<FocusEvent?> refresh()` | Finishes the active session if `plannedEnd` passed (app was closed), else re-syncs the notification. Called on app resume and on the screen's 1 s tick. |
 | `Future<void> init()` | Idempotent: listens to synced sessions, initialises the scheduler, `refresh()`. Called by `NotificationsBootstrap` when the flag is on. |
@@ -155,7 +185,7 @@ bad input throws `ArgumentError`.
 | `paused` / `resumed` | `pause()` / `resume()` |
 | `finished` | `finish()` or `refresh()` at the planned end. `attended`: the rule was met. `reachedEnd`: it ran to `plannedEnd`. |
 | `abandoned` | `abandon()` |
-| `breakSkipped` | `skipBreak()` (the session record is unchanged; its local plan changed). |
+| `breakSkipped` | `skipBreak()` (the session record now carries the skip in `skippedBreaks`). |
 | `synced` | A session arrived through sync, or a local wipe. Re-read `active`. |
 
 The **Timer widget** refreshes its snapshot on every event
@@ -221,9 +251,12 @@ timer runs, opening `/focus`). No notification is involved in that path.
   `ProjectService.applyRemote(ProjectRecords(focusSessions: …))`, announced
   on `remoteChanges` (kind `focusSession`), which `FocusService` turns into
   `synced` events. Local focus writes never appear on `ProjectService.changes`.
-* Backend (code only, **not deployed**):
-  `supabase/migrations/20261201120000_focus_sessions.sql` (table, RLS, LWW
-  functions, cascade with the time block and the auth user) and
+* Backend: `supabase/migrations/20261201120000_focus_sessions.sql` (table,
+  RLS, LWW functions, cascade with the time block and the auth user),
+  `supabase/migrations/20261204120000_focus_session_plan.sql` (the nullable
+  plan columns `work_minutes`, `break_minutes`, `skipped_breaks`, named
+  checks `focus_sessions_plan_*`, and the upsert that keeps the stored plan
+  when an older app omits the keys; **code only, not deployed yet**) and
   `supabase/functions/focus-sessions/`. The account-delete function removes
   `focus_sessions` first. Contract: `supabase/API.md` "focus-sessions".
 * One active session per account is an **app** rule; the server accepts two
@@ -251,4 +284,11 @@ a mid-session settings change), and widget tests for the screen (phase,
 countdown, cycle, block left, skip break, pause) and the project button;
 `test/features/settings/settings_screen_test.dart` covers the Focus timer
 lengths.
-`test/features/sync/projects_sync_test.dart` covers the two-device sync.
+`test/features/sync/projects_sync_test.dart` covers the two-device sync,
+the synced plan (a Skip break on device A shifts the phases and the phase
+notifications on device B) and an older app's write without the plan keys.
+Plan sync elsewhere: the model JSON (`focus_rules_test.dart`), Hive
+round trip and pre-change records (`project_repository_test.dart`), the
+local-plan fallback and its move onto the session (`focus_service_test.dart`),
+the export (`plan_export_test.dart`), and the backend
+(`supabase/functions/tests/focus_sessions_test.ts`).

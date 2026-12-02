@@ -57,9 +57,14 @@ Today opens Profile.
   the cycle ("Cycle 2 of 3") and the time left in the block, with **Skip
   break** during a break; "Break time — 10 min" / "Back to work"
   notifications fire at each phase change, and the Focus widget counts
-  down the current phase. The lengths are stored on the device and
-  captured when a session starts (a change mid-session does not shift it);
-  phases are derived from the session's timestamps, never a counter.
+  down the current phase. The lengths are set per device and captured
+  into the session when it starts (a change mid-session does not shift
+  it); the session's plan (`workMinutes`, `breakMinutes`,
+  `skippedBreaks`) **syncs**, so another device shows the same phases and
+  a Skip break on one device moves them on the others. Sessions from
+  before the plan synced fall back to the device-local plan; older app
+  builds keep syncing (they see a plain timer). Phases are derived from
+  the session's timestamps, never a counter.
 - **Plans change** (the missed-block sheet): when a block's session ended
   with no attended mark and no focus session, the next app open shows "Plans
   change. What would help with this block now?" with **Move it** (up to
@@ -1860,6 +1865,26 @@ supabase functions deploy game-state    --no-verify-jwt
 supabase functions deploy profile auth-change-password account-delete --no-verify-jwt
 supabase functions deploy projects goals time-blocks plan-tasks consistent-actions session-marks --no-verify-jwt
 # or all at once (uses config.toml): supabase functions deploy
+```
+
+**Deploy status (focus plan sync: the work / break plan on
+`focus_sessions`): deployed: NO (code only, pending).** Migration
+`20261204120000_focus_session_plan.sql` adds three nullable columns
+(`work_minutes`, `break_minutes`, `skipped_breaks integer[]`) with named
+checks `focus_sessions_plan_*` and replaces `upsert_focus_session` (same
+signature) so a write without the plan keys keeps the stored plan; the
+`focus-sessions` function accepts and returns the fields (contract:
+`supabase/API.md` "FocusSession"). Additive: old app builds keep syncing
+(they omit the keys; `null` plan = plain timer). The new app also works
+against the old backend (it keeps its local plan when a pull lacks one),
+but the plan only reaches other devices once this is live. Commands:
+
+```sh
+supabase db push --project-ref fwikodmrfoorbstmkedx --dry-run --skip-vault   # must list ONLY 20261204120000_focus_session_plan.sql
+supabase db push --project-ref fwikodmrfoorbstmkedx --skip-vault
+supabase migration list --project-ref fwikodmrfoorbstmkedx
+supabase functions deploy focus-sessions --project-ref fwikodmrfoorbstmkedx --no-verify-jwt
+supabase functions list --project-ref fwikodmrfoorbstmkedx
 ```
 
 **Deploy status (Release A: focus timer, missed block, goal habits,

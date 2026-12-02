@@ -182,8 +182,10 @@ marked (`ProjectService.setSessionAttended`).
 
 A focus timer run on one session, stored as timestamps (`timeBlockId`,
 `date`, `startedAt`, `plannedEnd`, `pausedAt`, `pausedSeconds`, `endedAt`,
-`outcome` and the LWW fields). Behind `FeatureFlags.focusTimer` (on in
-Release A). Written
+`outcome` and the LWW fields), plus its synced work / break plan
+(`workMinutes`, `breakMinutes`, `skippedBreaks`; all `null` = no plan, a
+plain timer; records and older apps without the keys stay valid). Behind
+`FeatureFlags.focusTimer` (on in Release A). Written
 only by `FocusService`; finishing one that meets the attended rule calls
 `setSessionAttended`. Full contract, service API, routes and events:
 [docs/FOCUS.md](FOCUS.md).

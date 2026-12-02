@@ -86,7 +86,8 @@ class FocusTimerSettings {
 
 /// The phase plan of ONE session: the lengths captured when it started (so
 /// a settings change mid-session does not shift it) and the breaks the user
-/// skipped. Kept on the device with the active session, not synced.
+/// skipped. Synced on the session itself ([FocusSession.workMinutes] …);
+/// sessions started before that keep theirs in the device-local store.
 class FocusPlan {
   final int workMinutes;
   final int breakMinutes;
@@ -103,12 +104,30 @@ class FocusPlan {
   });
 
   /// No breaks: one work phase for the whole block (the timer before
-  /// phases existed; also a session started on another device, whose plan
-  /// is not here).
+  /// phases existed; also a session with no synced plan and no local one,
+  /// e.g. started by an older app on another device).
   static const plain = FocusPlan(workMinutes: 0, breakMinutes: 0);
 
   factory FocusPlan.of(FocusTimerSettings s) =>
       FocusPlan(workMinutes: s.workMinutes, breakMinutes: s.breakMinutes);
+
+  /// The plan synced on [s] (`workMinutes` / `breakMinutes` /
+  /// `skippedBreaks`), or `null` when the session carries none.
+  static FocusPlan? fromSession(FocusSession s) => s.hasPlan
+      ? FocusPlan(
+          workMinutes: s.workMinutes!,
+          breakMinutes: s.breakMinutes ?? 0,
+          skippedBreaks: s.skippedBreaks,
+        )
+      : null;
+
+  /// [s] carrying this plan (the synced fields); the caller bumps
+  /// `updatedAt`.
+  FocusSession applyTo(FocusSession s) => s.copyWith(
+    workMinutes: workMinutes,
+    breakMinutes: breakMinutes,
+    skippedBreaks: skippedBreaks,
+  );
 
   bool get hasBreaks => workMinutes > 0 && breakMinutes > 0;
 

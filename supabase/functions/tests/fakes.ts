@@ -31,6 +31,8 @@ export class MemoryStore<T extends Syncable> implements ResourceStore<T> {
   constructor(
     private readonly check?: (item: T) => void,
     private readonly parentOf?: (item: T) => string,
+    /** What an applied write stores (default: the item), e.g. keep omitted columns. */
+    private readonly merge?: (item: T, stored: T | undefined) => T,
   ) {}
 
   private write(item: T) {
@@ -59,8 +61,9 @@ export class MemoryStore<T extends Syncable> implements ResourceStore<T> {
     this.check?.(item);
     const stored = this.rows.get(item.id)?.item;
     if (shouldApply(item.updatedAt, stored)) {
-      this.write(item);
-      return { item, applied: true };
+      const next = this.merge ? this.merge(item, stored) : item;
+      this.write(next);
+      return { item: next, applied: true };
     }
     return { item: stored!, applied: false };
   }

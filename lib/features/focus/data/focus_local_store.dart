@@ -11,9 +11,11 @@ import '../domain/focus_phases.dart';
 /// Persists [FocusTimerSettings] and per-session [FocusPlan]s in a
 /// [StringStore] (a hive box in the app, memory in tests).
 ///
-/// Local on purpose, like the notification toggles: no backend or
-/// migration change. A session started on another device has no plan here
-/// and runs as a plain timer on this one.
+/// The settings are local on purpose, like the notification toggles. The
+/// per-session plans are LEGACY: since the plan is synced on the session
+/// (`FocusSession.workMinutes` …) the app no longer writes them; it only
+/// reads them as a fallback for sessions started before that, and prunes
+/// them once those end. [putPlan] stays for tests and that migration path.
 class FocusLocalStore {
   static const boxName = 'focus_local';
   static const _settingsKey = 'settings';

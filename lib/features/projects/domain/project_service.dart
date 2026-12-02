@@ -4,6 +4,7 @@ import 'package:uuid/uuid.dart';
 
 import '../../../core/utils/dates.dart';
 import '../../../core/utils/stamps.dart';
+import '../../focus/models/focus_session.dart';
 import '../../onboarding/models/goal_profile.dart';
 import '../data/project_repository.dart';
 import '../models/clock_time.dart';
@@ -732,13 +733,47 @@ class ProjectService {
 
   // Sync / maintenance -------------------------------------------------------
 
+  ProjectRecords _keepFocusPlans(ProjectRecords r) {
+    if (!r.focusSessions.any((f) => !f.hasPlan)) return r;
+    return ProjectRecords(
+      projects: r.projects,
+      goals: r.goals,
+      planTasks: r.planTasks,
+      timeBlocks: r.timeBlocks,
+      consistentActions: r.consistentActions,
+      sessionMarks: r.sessionMarks,
+      focusSessions: [
+        for (final f in r.focusSessions)
+          if (f.hasPlan) f else _withLocalPlan(f),
+      ],
+      sessionOverrides: r.sessionOverrides,
+      goalProfiles: r.goalProfiles,
+    );
+  }
+
+  FocusSession _withLocalPlan(FocusSession remote) {
+    final local = _repository.getFocusSessionRecord(remote.id);
+    if (local == null || !local.hasPlan) return remote;
+    return remote.copyWith(
+      workMinutes: local.workMinutes,
+      breakMinutes: local.breakMinutes,
+      skippedBreaks: local.skippedBreaks,
+    );
+  }
+
   /// Applies records pulled from the server (already resolved by
   /// last-write-wins). No local events and no attendance events (no XP:
   /// the sync engine grants it silently through `GameEngine.reconcileSynced`);
   /// every changed record, session marks included, is announced on
   /// [remoteChanges] so the UI, notifications and calendar refresh.
-  Future<void> applyRemote(ProjectRecords records) async {
-    if (records.isEmpty) return;
+  ///
+  /// A pulled focus session WITHOUT a phase plan (written by an older app,
+  /// or served before the backend stored the plan) keeps the plan of the
+  /// local copy, like the server does (docs/FOCUS.md "Work and break
+  /// phases"): a plan is never removed by sync.
+  Future<void> applyRemote(ProjectRecords incoming) async {
+    if (incoming.isEmpty) return;
+    final records = _keepFocusPlans(incoming);
     final before = data;
     final marksBefore = {
       for (final m in records.sessionMarks)

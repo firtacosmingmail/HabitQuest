@@ -1,7 +1,9 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:habit_quest/data/sync/change_recorder.dart';
+import 'package:habit_quest/features/focus/models/focus_session.dart';
 import 'package:habit_quest/features/projects/data/hive_project_repository.dart';
 import 'package:habit_quest/features/projects/data/project_repository.dart';
 import 'package:habit_quest/features/projects/models/plan_task.dart';
@@ -84,6 +86,45 @@ void main() {
         ProjectEntityKind.sessionOverride: 'project_session_overrides',
         ProjectEntityKind.goalProfile: 'goal_profiles',
       });
+    });
+
+    test('focus sessions keep their phase plan across reopen; records '
+        'stored before the plan was synced read as no plan', () async {
+      final start = DateTime.utc(2026, 12, 2, 9);
+      FocusSession session(String id) => FocusSession(
+        id: id,
+        timeBlockId: 'b1',
+        date: DateTime(2026, 12, 2),
+        startedAt: start,
+        plannedEnd: start.add(const Duration(hours: 2)),
+        createdAt: start,
+        updatedAt: start,
+      );
+      final withPlan = session(
+        'f1',
+      ).copyWith(workMinutes: 50, breakMinutes: 10, skippedBreaks: [3300]);
+      // A record written by the app before this change (no plan keys).
+      final legacy = session('f0').toJson()
+        ..remove('workMinutes')
+        ..remove('breakMinutes')
+        ..remove('skippedBreaks');
+      final raw = await Hive.openBox<String>('f_focus_sessions');
+      await raw.put('f0', jsonEncode(legacy));
+      await raw.close();
+
+      var repo = await HiveProjectRepository.open(boxPrefix: 'f_');
+      expect(repo.getFocusSessionRecord('f0'), session('f0'));
+      expect(repo.getFocusSessionRecord('f0')!.hasPlan, isFalse);
+      await repo.save(ProjectRecords(focusSessions: [withPlan]));
+      await repo.close();
+
+      repo = await HiveProjectRepository.open(boxPrefix: 'f_');
+      final back = repo.getFocusSessionRecord('f1')!;
+      expect(back, withPlan);
+      expect((back.workMinutes, back.breakMinutes), (50, 10));
+      expect(back.skippedBreaks, [3300]);
+      expect(repo.getFocusSessionRecord('f0')!.hasPlan, isFalse);
+      await repo.close();
     });
 
     test('persists every kind across reopen (tombstones included)', () async {

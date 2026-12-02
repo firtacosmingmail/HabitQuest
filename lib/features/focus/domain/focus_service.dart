@@ -67,8 +67,13 @@ String focusDoneBody(String label) => '$label is done. Take a breath.';
 ///   each coming phase change (work / break, [focusPhases]); cancelled on
 ///   pause, finish and abandon, rescheduled on resume and "Skip break".
 /// * The phase plan (work / break lengths of Settings, captured at
-///   [start], plus skipped breaks) is kept on the device in
-///   [FocusLocalStore], keyed by session id, never synced.
+///   [start], plus skipped breaks) is written into the synced session
+///   ([FocusSession.workMinutes] …) at [start] and on [skipBreak]. Sessions
+///   started before that keep theirs in [FocusLocalStore] (read as a
+///   fallback, no longer written; pruned once they end).
+/// * A synced change to the active session (e.g. "Skip break" on another
+///   device) re-emits a `synced` event and reschedules the notifications,
+///   so /focus and the widget follow.
 /// * [finish] marks the session attended through
 ///   [ProjectService.setSessionAttended] (which grants the XP) when
 ///   [FocusAttendedRule] is met.
@@ -76,7 +81,8 @@ class FocusService {
   final ProjectService projects;
   final NotificationScheduler scheduler;
 
-  /// Settings and the active session's phase plan (device-local).
+  /// Settings, and the phase plans of sessions started before the plan was
+  /// synced (device-local, read-only fallback).
   final FocusLocalStore local;
   final DateTime Function() _now;
   final String Function() _newId;
@@ -141,9 +147,11 @@ class FocusService {
   bool hasFocusSession(String timeBlockId, DateTime date) =>
       sessionsFor(timeBlockId, date).isNotEmpty;
 
-  /// The phase plan of [s]: the one captured when it started on this
-  /// device, else [FocusPlan.plain] (started on another device).
-  FocusPlan planOf(FocusSession s) => local.plan(s.id) ?? FocusPlan.plain;
+  /// The phase plan of [s]: the one synced on the session, else (a session
+  /// started before the plan was synced) the one this device kept locally,
+  /// else [FocusPlan.plain] (one work phase).
+  FocusPlan planOf(FocusSession s) =>
+      FocusPlan.fromSession(s) ?? local.plan(s.id) ?? FocusPlan.plain;
 
   /// Where [s] is at [at] (default now): its current phase, the next one,
   /// the cycle. `null` for a zero-length session.
@@ -242,17 +250,18 @@ class FocusService {
     if (length <= Duration.zero) {
       throw ArgumentError.value(duration, 'duration', 'must be positive');
     }
-    final s = FocusSession(
-      id: _newId(),
-      timeBlockId: timeBlockId,
-      date: d,
-      startedAt: now,
-      plannedEnd: now.add(length),
-      createdAt: now,
-      updatedAt: nextStamp(now),
+    // The plan (Settings now) is part of the synced session.
+    final s = FocusPlan.of(local.settings).applyTo(
+      FocusSession(
+        id: _newId(),
+        timeBlockId: timeBlockId,
+        date: d,
+        startedAt: now,
+        plannedEnd: now.add(length),
+        createdAt: now,
+        updatedAt: nextStamp(now),
+      ),
     );
-    // The plan first: listeners of the event (the widget bridge) read it.
-    await local.putPlan(s.id, FocusPlan.of(local.settings));
     await _save(s);
     _events.add(FocusEvent(FocusEventType.started, s));
     await _askPermissionOnce();
@@ -302,10 +311,17 @@ class FocusService {
     if (state == null || !state.phase.isBreak) {
       throw StateError('Not on a break: ${s.id}');
     }
-    await local.putPlan(s.id, planOf(s).withSkip(state.focused.inSeconds));
-    _events.add(FocusEvent(FocusEventType.breakSkipped, s));
+    // Written into the synced session (a local-only plan of an older
+    // session moves onto it), so the other devices shift their phases too.
+    final now = _now();
+    final k = planOf(s)
+        .withSkip(state.focused.inSeconds)
+        .applyTo(s)
+        .copyWith(updatedAt: nextStamp(now, s.updatedAt));
+    await _save(k);
+    _events.add(FocusEvent(FocusEventType.breakSkipped, k));
     await _syncNotification();
-    return s;
+    return k;
   }
 
   /// Finishes the active session now (or at its planned end if that has

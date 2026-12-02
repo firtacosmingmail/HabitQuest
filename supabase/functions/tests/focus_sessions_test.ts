@@ -34,6 +34,24 @@ const focusBody = (o: Record<string, unknown> = {}) => ({
   ...o,
 });
 
+const plan = { workMinutes: 50, breakMinutes: 10, skippedBreaks: [3000, 6600] };
+const noPlan = { workMinutes: null, breakMinutes: null, skippedBreaks: null };
+
+/**
+ * Like upsert_focus_session (20261204120000_focus_session_plan.sql): what
+ * the database stores and returns. A write without the plan keys keeps the
+ * stored plan; a row always carries the three plan fields.
+ */
+function sqlLike(item: FocusSession, stored: FocusSession | undefined): FocusSession {
+  if (item.workMinutes !== undefined) return item;
+  return {
+    ...item,
+    workMinutes: stored?.workMinutes ?? null,
+    breakMinutes: stored?.breakMinutes ?? null,
+    skippedBreaks: stored?.skippedBreaks ?? null,
+  };
+}
+
 const ended = (o: Record<string, unknown> = {}) =>
   focusBody({ endedAt: "2026-12-01T10:50:00.000Z", outcome: "finished", ...o });
 
@@ -183,9 +201,31 @@ Deno.test("mapping: focus session row (to_jsonb) ↔ contract JSON", () => {
     deleted_at: null,
     server_updated_at: pg(updated),
   };
+  // A row without a plan (created before the plan columns, or by an older
+  // app) answers with explicit nulls.
   assertEquals(
     rowToFocusSession(row),
-    ended({ endedAt: "2026-12-01T10:50:00.123Z", pausedSeconds: 30 }),
+    ended({ endedAt: "2026-12-01T10:50:00.123Z", pausedSeconds: 30, ...noPlan }),
+  );
+  assertEquals(
+    rowToFocusSession({ ...row, work_minutes: null, break_minutes: null, skipped_breaks: null }),
+    ended({ endedAt: "2026-12-01T10:50:00.123Z", pausedSeconds: 30, ...noPlan }),
+  );
+  // With a plan (skipped_breaks null with a plan reads as []).
+  assertEquals(
+    rowToFocusSession({ ...row, work_minutes: 50, break_minutes: 10, skipped_breaks: [3300] })
+      .skippedBreaks,
+    [3300],
+  );
+  assertEquals(
+    rowToFocusSession({ ...row, work_minutes: 50, break_minutes: 0, skipped_breaks: null }),
+    ended({
+      endedAt: "2026-12-01T10:50:00.123Z",
+      pausedSeconds: 30,
+      workMinutes: 50,
+      breakMinutes: 0,
+      skippedBreaks: [],
+    }),
   );
 
   const f = validateFocusSession(focusBody({ pausedAt: "2026-12-01T10:20:00.000Z" }));
@@ -203,9 +243,124 @@ Deno.test("mapping: focus session row (to_jsonb) ↔ contract JSON", () => {
     updated_at: updated,
     deleted_at: null,
   });
-  assertEquals(rowToFocusSession(focusSessionToRow(f)), f);
+  // No plan keys sent (older app): none in the row either (keep stored).
+  assertEquals(rowToFocusSession(focusSessionToRow(f)), { ...f, ...noPlan });
   const e = validateFocusSession(ended({ outcome: "abandoned", deletedAt: later }));
-  assertEquals(rowToFocusSession(focusSessionToRow(e)), e);
+  assertEquals(rowToFocusSession(focusSessionToRow(e)), { ...e, ...noPlan });
+
+  // Plan keys sent: all three columns, round trip.
+  const p = validateFocusSession(focusBody(plan));
+  const row2 = focusSessionToRow(p);
+  assertEquals(
+    [row2.work_minutes, row2.break_minutes, row2.skipped_breaks],
+    [50, 10, [3000, 6600]],
+  );
+  assertEquals(rowToFocusSession(row2), p);
+  const cleared = focusSessionToRow(validateFocusSession(focusBody(noPlan)));
+  assertEquals(
+    [cleared.work_minutes, cleared.break_minutes, cleared.skipped_breaks],
+    [null, null, null],
+  );
+});
+
+// Plan (work / break) --------------------------------------------------------
+
+Deno.test("validateFocusSession: plan fields", () => {
+  // Absent (older app): no plan keys at all.
+  const old = validateFocusSession(focusBody());
+  assert(!("workMinutes" in old) && !("breakMinutes" in old) && !("skippedBreaks" in old));
+  // Full plan; skips sorted.
+  assertEquals(
+    validateFocusSession(focusBody({ ...plan, skippedBreaks: [6600, 3000] })),
+    focusBody(plan),
+  );
+  // Plan without skips → []; break 0 (no breaks) is a plan.
+  assertEquals(
+    validateFocusSession(focusBody({ workMinutes: 25, breakMinutes: 0 })).skippedBreaks,
+    [],
+  );
+  assertEquals(
+    validateFocusSession(focusBody({ workMinutes: 25, breakMinutes: 5, skippedBreaks: null }))
+      .skippedBreaks,
+    [],
+  );
+  // Explicit no plan → three nulls (an empty skip list is fine).
+  assertEquals(validateFocusSession(focusBody(noPlan)), focusBody(noPlan));
+  assertEquals(
+    validateFocusSession(focusBody({ workMinutes: null, breakMinutes: null, skippedBreaks: [] })),
+    focusBody(noPlan),
+  );
+  assertEquals(validateFocusSession(focusBody({ skippedBreaks: null })), focusBody(noPlan));
+  // Bounds.
+  assertEquals(
+    validateFocusSession(focusBody({ workMinutes: 1440, breakMinutes: 1440 })).workMinutes,
+    1440,
+  );
+  rejects(() => validateFocusSession(focusBody({ ...plan, workMinutes: 0 })), "workMinutes");
+  rejects(() => validateFocusSession(focusBody({ ...plan, workMinutes: 1441 })), "workMinutes");
+  rejects(() => validateFocusSession(focusBody({ ...plan, workMinutes: 2.5 })), "workMinutes");
+  rejects(() => validateFocusSession(focusBody({ ...plan, workMinutes: "50" })), "workMinutes");
+  rejects(() => validateFocusSession(focusBody({ ...plan, breakMinutes: -1 })), "breakMinutes");
+  rejects(() => validateFocusSession(focusBody({ ...plan, breakMinutes: 1441 })), "breakMinutes");
+  // Both or neither.
+  rejects(() => validateFocusSession(focusBody({ workMinutes: 50 })), "both");
+  rejects(() => validateFocusSession(focusBody({ breakMinutes: 10 })), "both");
+  rejects(
+    () => validateFocusSession(focusBody({ workMinutes: null, breakMinutes: 10 })),
+    "both",
+  );
+  // Skips.
+  rejects(() => validateFocusSession(focusBody({ ...plan, skippedBreaks: 5 })), "skippedBreaks");
+  rejects(
+    () => validateFocusSession(focusBody({ ...plan, skippedBreaks: [-1] })),
+    "skippedBreaks",
+  );
+  rejects(
+    () => validateFocusSession(focusBody({ ...plan, skippedBreaks: [1.5] })),
+    "skippedBreaks",
+  );
+  rejects(
+    () => validateFocusSession(focusBody({ ...plan, skippedBreaks: ["60"] })),
+    "skippedBreaks",
+  );
+  rejects(
+    () => validateFocusSession(focusBody({ ...plan, skippedBreaks: new Array(1441).fill(1) })),
+    "skippedBreaks",
+  );
+  rejects(() => validateFocusSession(focusBody({ skippedBreaks: [60] })), "needs workMinutes");
+});
+
+Deno.test("focus-sessions: plan sync; an older app's write keeps the stored plan", async () => {
+  const { f } = setup();
+  // New app starts with a plan.
+  let res = await f(req("PUT", `focus-sessions/${F}`, focusBody(plan)));
+  assertEquals(await res.json(), { item: focusBody(plan), applied: true });
+
+  // New app skips a break on another device (newer updatedAt).
+  const t2 = "2026-12-01T10:10:00.000Z";
+  const skipped = { ...plan, skippedBreaks: [3000, 6600, 9000] };
+  res = await f(req("PUT", `focus-sessions/${F}`, focusBody({ ...skipped, updatedAt: t2 })));
+  assertEquals((await res.json()).item.skippedBreaks, [3000, 6600, 9000]);
+
+  // An older app (no plan keys) pauses: the plan stays.
+  const t3 = "2026-12-01T10:20:00.000Z";
+  res = await f(
+    req("PUT", `focus-sessions/${F}`, focusBody({ pausedAt: t3, updatedAt: t3 })),
+  );
+  let body = await res.json();
+  assertEquals(body.applied, true);
+  assertEquals(body.item, focusBody({ ...skipped, pausedAt: t3, updatedAt: t3 }));
+  res = await f(req("GET", `focus-sessions/${F}`));
+  assertEquals((await res.json()).workMinutes, 50);
+
+  // A new app that explicitly sends null clears it (plain timer).
+  res = await f(req("PUT", `focus-sessions/${F}`, focusBody({ ...noPlan, updatedAt: later })));
+  body = await res.json();
+  assertEquals([body.item.workMinutes, body.item.skippedBreaks], [null, null]);
+
+  // An older app's new session: no plan.
+  res = await f(req("PUT", `focus-sessions/${F2}`, focusBody({ id: F2 })));
+  assertEquals((await res.json()).item, focusBody({ id: F2, ...noPlan }));
 });
 
 // Routing ------------------------------------------------------------------
@@ -219,6 +374,7 @@ function setup() {
       }
     },
     (f) => f.timeBlockId,
+    sqlLike,
   );
   for (const id of [B, B2]) {
     blocks.rows.set(id, {
@@ -245,11 +401,14 @@ Deno.test("focus-sessions: PUT, GET, LWW keeps newer, soft delete", async () => 
   const { f } = setup();
   let res = await f(req("PUT", `focus-sessions/${F}`, focusBody()));
   assertEquals(res.status, 200);
-  assertEquals(await res.json(), { item: focusBody(), applied: true });
+  assertEquals(await res.json(), { item: focusBody(noPlan), applied: true });
 
   // Finish it (newer write wins).
   res = await f(req("PUT", `focus-sessions/${F}`, ended({ updatedAt: later })));
-  assertEquals(await res.json(), { item: ended({ updatedAt: later }), applied: true });
+  assertEquals(await res.json(), {
+    item: ended({ updatedAt: later, ...noPlan }),
+    applied: true,
+  });
   // An older pause from another device does not win.
   res = await f(req(
     "PUT",
@@ -312,7 +471,7 @@ Deno.test("focus-sessions: batch (all-or-nothing), delta pull, timeBlockId filte
     [F, true],
     [F2, true],
   ]);
-  assertEquals(results[1].item, ended({ id: F2, timeBlockId: B2 }));
+  assertEquals(results[1].item, ended({ id: F2, timeBlockId: B2, ...noPlan }));
 
   const cursor = new Date(sessions.clock).toISOString();
   await f(req("PUT", `focus-sessions/${F}`, focusBody({ pausedSeconds: 60, updatedAt: later })));

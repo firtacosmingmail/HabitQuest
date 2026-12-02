@@ -167,5 +167,59 @@ void main() {
         throwsFormatException,
       );
     });
+
+    test('plan fields: JSON round trip, always sent, null = no plan', () {
+      final plain = running();
+      expect(plain.hasPlan, isFalse);
+      final pj = plain.toJson();
+      expect(pj, containsPair('workMinutes', null));
+      expect(pj, containsPair('breakMinutes', null));
+      expect(pj, containsPair('skippedBreaks', null));
+      expect(FocusSession.fromJson(pj), plain);
+
+      final s = running().copyWith(
+        workMinutes: 50,
+        breakMinutes: 10,
+        skippedBreaks: [6600, 3000],
+      );
+      expect(s.hasPlan, isTrue);
+      expect(s.skippedBreaks, [3000, 6600], reason: 'sorted');
+      final json = s.toJson();
+      expect(json['workMinutes'], 50);
+      expect(json['breakMinutes'], 10);
+      expect(json['skippedBreaks'], [3000, 6600]);
+      expect(FocusSession.fromJson(json), s);
+      expect(s == plain, isFalse);
+      expect(s.copyWith(skippedBreaks: [3000]) == s, isFalse);
+      expect(
+        FocusSession.fromJson(json).hashCode,
+        s.hashCode,
+        reason: 'equal sessions hash alike',
+      );
+      // break 0 = a plan without breaks.
+      final noBreaks = running().copyWith(workMinutes: 25, breakMinutes: 0);
+      expect(FocusSession.fromJson(noBreaks.toJson()), noBreaks);
+      expect(noBreaks.toJson()['skippedBreaks'], isEmpty);
+    });
+
+    test('old JSON without the plan keys (older app / record) reads as no '
+        'plan', () {
+      final json = running().toJson()
+        ..remove('workMinutes')
+        ..remove('breakMinutes')
+        ..remove('skippedBreaks');
+      final s = FocusSession.fromJson(json);
+      expect(s.hasPlan, isFalse);
+      expect(s.skippedBreaks, isEmpty);
+      expect(s, running());
+      // Skips never exist without a plan.
+      expect(
+        FocusSession.fromJson({
+          ...json,
+          'skippedBreaks': [60],
+        }).skippedBreaks,
+        isEmpty,
+      );
+    });
   });
 }

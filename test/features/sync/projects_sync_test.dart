@@ -255,6 +255,114 @@ void main() {
       );
     });
 
+    test('the work / break plan syncs; a Skip break on A shifts the phases '
+        'and the phase notifications on B', () async {
+      final a = device('A');
+      final s = await seed(a, attend: false);
+      // Default settings 50 / 10 on a 60-minute block: work 50, break 10.
+      final focusA = FocusService(
+        projects: a.projects,
+        scheduler: FakeNotificationScheduler(),
+        now: clock.call,
+      );
+      final started = await focusA.start(timeBlockId: s.block.id, date: today);
+      await a.sync();
+      final pushed = server
+          .projectRecords(ProjectResource.focusSessions)[started.id]!
+          .json;
+      expect(
+        [pushed['workMinutes'], pushed['breakMinutes'], pushed['skippedBreaks']],
+        [50, 10, <int>[]],
+      );
+
+      final b = device('B');
+      final schedulerB = FakeNotificationScheduler();
+      final focusB = FocusService(
+        projects: b.projects,
+        scheduler: schedulerB,
+        now: clock.call,
+      );
+      await focusB.init();
+      final events = <FocusEvent>[];
+      focusB.events.listen(events.add);
+      await b.sync();
+      await pumpEventQueue();
+      final onB = focusB.active!;
+      expect(focusB.planOf(onB), focusA.planOf(started));
+      expect(focusB.phaseOf(onB)!.hasPhases, isTrue);
+      expect(
+        schedulerB.pending[kFocusPhaseNotificationIdBase]!.title,
+        'Break time — 10 min',
+      );
+
+      // About 52 minutes in (during the break), A skips it.
+      clock.advance(const Duration(minutes: 52));
+      expect(focusA.phaseOf(started)!.phase.isBreak, isTrue);
+      final skipped = await focusA.skipBreak();
+      final at = skipped.skippedBreaks.single;
+      expect(at, inInclusiveRange(50 * 60, 59 * 60));
+      await a.sync();
+      events.clear();
+      await b.sync();
+      await pumpEventQueue();
+      final now = focusB.active!;
+      expect(now, skipped);
+      final st = focusB.phaseOf(now)!;
+      expect(st.phase.isWork, isTrue);
+      expect(st.phase.cycle, 2);
+      expect(st.phase.start, Duration(seconds: at));
+      expect(st.phaseRemaining, now.remainingAt(clock.now));
+      expect(events.single.type, FocusEventType.synced);
+      // No phase change left before the block's end: B cancelled them.
+      expect(
+        schedulerB.pending.keys.where(kFocusPhaseNotificationIds.contains),
+        isEmpty,
+      );
+      expect(schedulerB.pending, contains(kFocusNotificationId));
+      expect(b.queue.isEmpty, isTrue);
+    });
+
+    test('an older app writing the session without the plan keys does not '
+        'drop the plan on a newer device', () async {
+      final a = device('A');
+      final s = await seed(a, attend: false);
+      final focusA = FocusService(
+        projects: a.projects,
+        scheduler: FakeNotificationScheduler(),
+        now: clock.call,
+      );
+      final started = await focusA.start(timeBlockId: s.block.id, date: today);
+      await a.sync();
+
+      // An older build pauses it: its JSON has no plan keys (and a server
+      // without the plan columns would answer the same way).
+      clock.advance();
+      final old =
+          started
+              .copyWith(
+                pausedAt: () => clock.now,
+                updatedAt: clock.now.add(const Duration(seconds: 1)),
+              )
+              .toJson()
+            ..remove('workMinutes')
+            ..remove('breakMinutes')
+            ..remove('skippedBreaks');
+      await server.putProjectRecord(
+        RemoteProjectRecord.fromJson(ProjectResource.focusSessions, old),
+      );
+      await a.sync();
+      final onA = a.projects.repository.getFocusSessionRecord(started.id)!;
+      expect(onA.isPaused, isTrue, reason: 'the newer pause applied');
+      expect((onA.workMinutes, onA.breakMinutes), (50, 10));
+      expect(focusA.planOf(onA).hasBreaks, isTrue);
+
+      // A device that never saw the plan: a plain timer.
+      final c = device('C');
+      await c.sync();
+      final onC = c.projects.repository.getFocusSessionRecord(started.id)!;
+      expect(onC.hasPlan, isFalse);
+    });
+
     test('records round-trip through the contract mapping', () async {
       final a = device('A');
       final s = await seed(a);

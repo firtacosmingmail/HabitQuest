@@ -145,6 +145,16 @@ export interface FocusSession {
   pausedSeconds: number;
   endedAt: string | null;
   outcome: FocusOutcome | null;
+  /**
+   * The work / break plan (pomodoro), captured at start. `null`: no plan (a
+   * plain timer). ABSENT (`undefined`, an older app that does not send the
+   * plan keys): the server keeps the stored plan. Responses always carry
+   * the three fields.
+   */
+  workMinutes?: number | null;
+  breakMinutes?: number | null;
+  /** Focused seconds at which "Skip break" cut a break short, ascending. */
+  skippedBreaks?: number[] | null;
   createdAt: string;
   updatedAt: string;
   deletedAt: string | null;

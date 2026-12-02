@@ -96,6 +96,25 @@ void main() {
       });
       final profile = (json['goalProfiles'] as List).single as Map;
       expect(profile['obstacles'], ['no_time', 'perfectionism']);
+      // The synced work / break plan of each focus session (null = none).
+      final focus = (json['focusSessions'] as List).single as Map;
+      expect(focus['workMinutes'], 50);
+      expect(focus['breakMinutes'], 10);
+      expect(focus['skippedBreaks'], [3300]);
+      expect(json['version'], 1, reason: 'adding fields keeps the version');
+    });
+
+    test('an older export without the focus plan keys still reads', () {
+      final json =
+          jsonDecode(export.toJsonString()) as Map<String, dynamic>;
+      for (final f in json['focusSessions'] as List) {
+        (f as Map)
+          ..remove('workMinutes')
+          ..remove('breakMinutes')
+          ..remove('skippedBreaks');
+      }
+      final back = PlanExport.fromJson(json);
+      expect(back.focusSessions.single.hasPlan, isFalse);
     });
 
     test('pretty-printed with a trailing newline', () {
