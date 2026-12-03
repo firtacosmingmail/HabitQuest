@@ -256,7 +256,7 @@ timer runs, opening `/focus`). No notification is involved in that path.
   `supabase/migrations/20261204120000_focus_session_plan.sql` (the nullable
   plan columns `work_minutes`, `break_minutes`, `skipped_breaks`, named
   checks `focus_sessions_plan_*`, and the upsert that keeps the stored plan
-  when an older app omits the keys; **code only, not deployed yet**) and
+  when an older app omits the keys; **deployed, live since 2026-12-03**) and
   `supabase/functions/focus-sessions/`. The account-delete function removes
   `focus_sessions` first. Contract: `supabase/API.md` "focus-sessions".
 * One active session per account is an **app** rule; the server accepts two

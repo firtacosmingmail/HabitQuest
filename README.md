@@ -1868,7 +1868,8 @@ supabase functions deploy projects goals time-blocks plan-tasks consistent-actio
 ```
 
 **Deploy status (focus plan sync: the work / break plan on
-`focus_sessions`): deployed: NO (code only, pending).** Migration
+`focus_sessions`): deployed: yes, live since 2026-12-03** on
+`fwikodmrfoorbstmkedx`. Migration
 `20261204120000_focus_session_plan.sql` adds three nullable columns
 (`work_minutes`, `break_minutes`, `skipped_breaks integer[]`) with named
 checks `focus_sessions_plan_*` and replaces `upsert_focus_session` (same
@@ -1877,7 +1878,7 @@ signature) so a write without the plan keys keeps the stored plan; the
 `supabase/API.md` "FocusSession"). Additive: old app builds keep syncing
 (they omit the keys; `null` plan = plain timer). The new app also works
 against the old backend (it keeps its local plan when a pull lacks one),
-but the plan only reaches other devices once this is live. Commands:
+and the plan now reaches other devices. Commands used:
 
 ```sh
 supabase db push --project-ref fwikodmrfoorbstmkedx --dry-run --skip-vault   # must list ONLY 20261204120000_focus_session_plan.sql
@@ -1886,6 +1887,12 @@ supabase migration list --project-ref fwikodmrfoorbstmkedx
 supabase functions deploy focus-sessions --project-ref fwikodmrfoorbstmkedx --no-verify-jwt
 supabase functions list --project-ref fwikodmrfoorbstmkedx
 ```
+
+Checked after the deploy: the dry run listed only
+`20261204120000_focus_session_plan.sql`; `migration list` shows local and
+remote matching (14 migrations); `focus-sessions` is ACTIVE (version 2,
+`verify_jwt` false); `focus-sessions`, `habits` and `check-ins` answer 401
+without a token.
 
 **Deploy status (Release A: focus timer, missed block, goal habits,
 onboarding): deployed: yes, live since 2026-12-01** on
