@@ -1,0 +1,63 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Perseveo - Google Play feature graphic (1024 x 500).
+  Built from assets/icon/icon.svg / icon_foreground.svg: the same night-sky
+  gradient, stars and the "Peak Ring" mountain-and-flag mark (its base cut
+  flat so the mark stands on its own). Logo and text stay inside the central
+  safe area (about 10% clear on every edge) because Play may crop the edges
+  or overlay a play button.
+  Fonts: Fredoka 600 (the app's title font) and Nunito, from Google Fonts.
+  Render: inline this SVG in an HTML page with @font-face rules for both
+  fonts and screenshot it at 1024x500 with headless Chrome; the PNG upload
+  copy is docs/store/feature-graphic.png (RGB, no alpha).
+-->
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="500" viewBox="0 0 1024 500">
+<defs>
+  <linearGradient id="bg" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="0" y2="500"><stop offset="0" stop-color="#2A2456"/><stop offset="1" stop-color="#1A1730"/></linearGradient>
+  <radialGradient id="glow" cx="0.5" cy="0.5" r="0.5"><stop offset="0" stop-color="#6A55E0" stop-opacity="0.28"/><stop offset="1" stop-color="#6A55E0" stop-opacity="0"/></radialGradient>
+  <linearGradient id="m" gradientUnits="userSpaceOnUse" x1="0" y1="316" x2="0" y2="1024"><stop offset="0" stop-color="#6A55E0"/><stop offset="1" stop-color="#332A7A"/></linearGradient>
+  <clipPath id="mc"><path d="M56 1024 L478 368 Q512 316 546 368 L968 1024 Z"/></clipPath>
+</defs>
+
+<rect width="1024" height="500" fill="url(#bg)"/>
+
+<!-- Stars, spread across the wide format (kept away from the text). -->
+<g fill="#FFFFFF">
+  <circle cx="64" cy="70" r="3" fill-opacity="0.5"/>
+  <circle cx="150" cy="40" r="2.2" fill-opacity="0.35"/>
+  <circle cx="40" cy="300" r="2.2" fill-opacity="0.3"/>
+  <circle cx="96" cy="430" r="2.6" fill-opacity="0.35"/>
+  <circle cx="330" cy="58" r="2.4" fill-opacity="0.4"/>
+  <circle cx="470" cy="96" r="3" fill-opacity="0.45"/>
+  <circle cx="600" cy="44" r="2.2" fill-opacity="0.35"/>
+  <circle cx="760" cy="80" r="3.2" fill-opacity="0.5"/>
+  <circle cx="900" cy="48" r="2.4" fill-opacity="0.4"/>
+  <circle cx="985" cy="150" r="3" fill-opacity="0.45"/>
+  <circle cx="960" cy="330" r="2.2" fill-opacity="0.3"/>
+  <circle cx="990" cy="455" r="2.6" fill-opacity="0.35"/>
+  <circle cx="700" cy="452" r="2.2" fill-opacity="0.3"/>
+  <circle cx="520" cy="470" r="2.6" fill-opacity="0.35"/>
+  <circle cx="400" cy="440" r="2" fill-opacity="0.25"/>
+</g>
+
+<!-- Mark: icon geometry (box x 56..968, y 179..1024) scaled to 0.34. -->
+<g id="mark" transform="translate(137 105) scale(0.34) translate(-56 -179)">
+  <ellipse cx="512" cy="640" rx="640" ry="560" fill="url(#glow)"/>
+  <path d="M56 1024 L478 368 Q512 316 546 368 L968 1024 Z" fill="url(#m)"/>
+  <rect x="0" y="0" width="512" height="1024" fill="#FFFFFF" fill-opacity="0.07" clip-path="url(#mc)"/>
+  <path d="M525.0 980.6 L325.0 869.4" stroke="#2EC4B6" stroke-width="62" stroke-linecap="round"/>
+  <path d="M327.7 836.7 L662.3 718.3" stroke="#4CC9F0" stroke-width="62" stroke-linecap="round"/>
+  <path d="M662.9 690.0 L452.1 605.0" stroke="#A57BFF" stroke-width="62" stroke-linecap="round"/>
+  <path d="M449.2 569.3 L545.8 510.7" stroke="#F15BB5" stroke-width="62" stroke-linecap="round"/>
+  <path d="M554.1 459.5 L537.9 440.5" stroke="#FFFFFF" stroke-opacity="0.3" stroke-width="62" stroke-linecap="round"/>
+  <rect x="501" y="186" width="22" height="170" rx="11" fill="#FFFFFF"/>
+  <path d="M518 194 L636 234 Q650 240 636 248 L518 292 Z" fill="#FFC93C" stroke="#FFC93C" stroke-width="14" stroke-linejoin="round"/>
+</g>
+
+<!-- Wordmark and tagline. -->
+<text x="491" y="235" font-family="Fredoka, sans-serif" font-weight="600" font-size="96" fill="#FFFFFF">Perseveo</text>
+<text x="491" y="291" font-family="Nunito, sans-serif" font-weight="600" font-size="32" fill="#DCD3FF">
+  <tspan x="491">Finish one goal,</tspan>
+  <tspan x="491" dy="42">one block at a time.</tspan>
+</text>
+</svg>

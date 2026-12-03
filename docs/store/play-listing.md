@@ -98,7 +98,9 @@ One goal, one block at a time. 🌱
 ## Graphics (to prepare)
 
 - App icon 512×512 PNG (from `assets/` / the launcher icon)
-- Feature graphic 1024×500
+- Feature graphic 1024×500: ready, [`feature-graphic.png`](feature-graphic.png)
+  (RGB PNG, no alpha), built from the icon vector art in
+  [`feature-graphic.svg`](feature-graphic.svg) (Fredoka 600 + Nunito)
 - Phone screenshots: the Release A set (wizard result, start reminder,
   focus timer, week view, missed-block sheet). Captions:
   [`screenshot-captions.md`](screenshot-captions.md). Take them from a test
