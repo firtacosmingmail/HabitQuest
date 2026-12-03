@@ -8,7 +8,7 @@ no user-to-user features. The free version shows Google AdMob banners.
 
 Play Console → *Policy → App content → Content rating → Start questionnaire*.
 
-- Email: `{{CONTACT_EMAIL}}` (IARC sends the certificate there)
+- Email: `vvsoftware2022@gmail.com` (IARC sends the certificate there)
 - Category: **All other app types** (a productivity app: not a game, not
   social/communication. The game layer (XP, levels, achievements) is hidden
   in Release A; only the mascot remains, on the splash and login screens)

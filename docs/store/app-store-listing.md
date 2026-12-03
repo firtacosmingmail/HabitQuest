@@ -55,9 +55,9 @@ goal,planner,focus,timer,time blocking,reminder,habit,productivity,schedule,rout
 - Age rating: answer *None* everywhere → **4+** (see
   [`content-rating.md`](content-rating.md)). Ads don't change it.
 - Support URL: the developer site or the GitHub Pages site (required)
-- Privacy policy URL: `https://firtacosmingmail.github.io/Perseveo/privacy.html`
-  (the draft is not published yet)
-- Copyright: `2026 {{DEVELOPER_NAME}}`
+- Privacy policy URL: `https://csmf.ro/perseveo/privacy` (live once the
+  csmf.ro change is deployed)
+- Copyright: `2026 VV Software`
 - In-App Purchases: **none** in Release A.
 - Sign-in information for App Review: the same reviewer email account as for
   Play (*App Review Information → Sign-in required*).
