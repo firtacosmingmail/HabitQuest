@@ -4,6 +4,7 @@ import 'package:uuid/uuid.dart';
 
 import '../../../core/utils/dates.dart';
 import '../../../core/utils/stamps.dart';
+import '../../onboarding/models/goal_profile.dart';
 import '../data/project_repository.dart';
 import '../models/clock_time.dart';
 import '../models/consistent_action.dart';
@@ -12,6 +13,7 @@ import '../models/plan_task.dart';
 import '../models/project.dart';
 import '../models/projects_data.dart';
 import '../models/session_mark.dart';
+import '../models/session_override.dart';
 import '../models/time_block.dart';
 import 'overlap.dart';
 import 'project_events.dart';
@@ -115,6 +117,7 @@ class ProjectService {
         for (final g in goals) ...d.consistentActionsOf(g.id),
       ],
       timeBlocks: d.timeBlocksOf(id),
+      goalProfiles: [for (final g in goals) ..._liveProfilesOf(g.id)],
     );
   }
 
@@ -233,6 +236,7 @@ class ProjectService {
       goals: [g],
       planTasks: d.planTasksOf(id),
       consistentActions: d.consistentActionsOf(id),
+      goalProfiles: _liveProfilesOf(id),
     );
   }
 
@@ -498,11 +502,232 @@ class ProjectService {
     ));
   }
 
+  // Session overrides (the missed-block path) --------------------------------
+
+  /// The visible override of the session of [timeBlockId] originally on
+  /// [date], or `null`.
+  SessionOverride? sessionOverride(String timeBlockId, DateTime date) =>
+      data.sessionOverride(timeBlockId, date);
+
+  /// Moves the session of [timeBlockId] originally on [date] to [newDate]
+  /// at [startTime]–[endTime] (a moved `SessionOverride`; moving again
+  /// replaces it). Emits a `sessionOverride` change, which re-plans its
+  /// reminders. Throws [StateError] for an unknown block, [ArgumentError]
+  /// for a day without a session of that block, a new day before today or
+  /// an end not after the start, and [SessionOverlapException] (nothing
+  /// saved) when the new time overlaps another session.
+  Future<SessionOverride> moveSession(
+    String timeBlockId,
+    DateTime date, {
+    required DateTime newDate,
+    required ClockTime startTime,
+    required ClockTime endTime,
+  }) async {
+    final b = _timeBlock(timeBlockId);
+    final d = _checkSession(b, date);
+    final to = dateOnly(newDate);
+    if (to.isBefore(today)) {
+      throw ArgumentError.value(newDate, 'newDate', 'cannot move to the past');
+    }
+    if (!startTime.isBefore(endTime)) {
+      throw ArgumentError.value(endTime, 'endTime', 'must be after start');
+    }
+    final clashes = findSessionClashes(
+      date: to,
+      start: startTime,
+      end: endTime,
+      sessions: sessionsInRange(data, from: to, to: to),
+      exceptKey: SessionOverride.keyFor(timeBlockId, d),
+    );
+    if (clashes.isNotEmpty) {
+      throw SessionOverlapException(to, startTime, endTime, clashes);
+    }
+    return _writeOverride(SessionOverride.moved(
+      timeBlockId: timeBlockId,
+      date: d,
+      newDate: to,
+      startTime: startTime,
+      endTime: endTime,
+      updatedAt: _stampFor(timeBlockId, d),
+    ));
+  }
+
+  /// Records that the user did a short focus session instead of the
+  /// session of [timeBlockId] on [date] (the focus session itself is
+  /// started by `FocusService`). The session stays where it was.
+  Future<SessionOverride> shrinkSession(String timeBlockId, DateTime date) =>
+      _simpleOverride(timeBlockId, date, SessionOverrideKind.shrunk);
+
+  /// Lets the session of [timeBlockId] on [date] go: it no longer appears
+  /// anywhere (no reminder either).
+  Future<SessionOverride> skipSession(String timeBlockId, DateTime date) =>
+      _simpleOverride(timeBlockId, date, SessionOverrideKind.skipped);
+
+  /// Removes the override (the session is back on its schedule). No-op
+  /// when there is none.
+  Future<void> clearSessionOverride(String timeBlockId, DateTime date) async {
+    final previous = data.sessionOverride(timeBlockId, date);
+    if (previous == null) return;
+    final at = nextStamp(_now(), previous.updatedAt);
+    final o = previous.copyWith(updatedAt: at, deletedAt: () => at);
+    await _repository.save(ProjectRecords(sessionOverrides: [o]));
+    _emit(ProjectChangeType.deleted, ProjectEntityKind.sessionOverride, o,
+        previous);
+  }
+
+  Future<SessionOverride> _simpleOverride(
+      String timeBlockId, DateTime date, SessionOverrideKind kind) {
+    final d = _checkSession(_timeBlock(timeBlockId), date);
+    return _writeOverride(SessionOverride(
+      timeBlockId: timeBlockId,
+      date: d,
+      kind: kind,
+      updatedAt: _stampFor(timeBlockId, d),
+    ));
+  }
+
+  DateTime _checkSession(TimeBlock b, DateTime date) {
+    final d = dateOnly(date);
+    if (!hasSessionOn(b, date: d)) {
+      throw ArgumentError.value(date, 'date', 'no session of ${b.id} that day');
+    }
+    return d;
+  }
+
+  DateTime _stampFor(String timeBlockId, DateTime date) => nextStamp(
+      _now(), _repository.getSessionOverrideRecord(timeBlockId, date)?.updatedAt);
+
+  Future<SessionOverride> _writeOverride(SessionOverride o) async {
+    final previous = data.sessionOverride(o.timeBlockId, o.date);
+    await _repository.save(ProjectRecords(sessionOverrides: [o]));
+    _emit(
+        previous == null ? ProjectChangeType.created : ProjectChangeType.updated,
+        ProjectEntityKind.sessionOverride,
+        o,
+        previous);
+    return o;
+  }
+
   /// Flips the attended mark; returns the new state.
   Future<bool> toggleSessionAttended(String timeBlockId, DateTime date) async {
     final next = !isAttended(timeBlockId, date);
     await setSessionAttended(timeBlockId, date, next);
     return next;
+  }
+
+  // Goal profiles (onboarding answers) ---------------------------------------
+
+  /// The goal's live profile (the newest if sync ever brought two), or
+  /// `null`.
+  GoalProfile? goalProfileOf(String goalId) {
+    final live = _liveProfilesOf(goalId)
+      ..sort((a, b) => b.updatedAt.compareTo(a.updatedAt));
+    return live.isEmpty ? null : live.first;
+  }
+
+  // The onboarding wizard ----------------------------------------------------
+
+  /// Creates a whole plan in ONE repository write (the onboarding wizard,
+  /// docs/PROJECTS.md "Onboarding"): a project, its goal, the plan tasks
+  /// (positions `0…n-1`), weekly time blocks and the goal's profile.
+  ///
+  /// Everything is validated first: blank names / titles throw
+  /// [ArgumentError]; a block that clashes with an existing block (any
+  /// project) or with another block of this plan throws
+  /// [TimeBlockOverlapException]. Then nothing is saved. After the write
+  /// one `created` event fires per record (project, goal, tasks, blocks,
+  /// profile), so sync, notifications and the game engine behave as for
+  /// records made by hand.
+  Future<({Project project, Goal goal, List<TimeBlock> timeBlocks})>
+  createPlanFromWizard({
+    required String projectName,
+    required String goalTitle,
+    required DateTime deadline,
+    List<String> planTasks = const [],
+    List<({ClockTime start, ClockTime end, Set<int> weekdays})> timeBlocks =
+        const [],
+    String? goalType,
+    List<String> obstacles = const [],
+    String? obstacleNote,
+    List<String> helps = const [],
+  }) async {
+    final now = _now();
+    final stamp = now.toUtc();
+    final p = Project(
+      id: _newId(),
+      name: _required(projectName, 'projectName'),
+      createdAt: now,
+      updatedAt: stamp,
+    );
+    final g = Goal(
+      id: _newId(),
+      projectId: p.id,
+      title: _required(goalTitle, 'goalTitle'),
+      deadline: dateOnly(deadline),
+      createdAt: now,
+      updatedAt: stamp,
+    );
+    final tasks = [
+      for (var i = 0; i < planTasks.length; i++)
+        PlanTask(
+          id: _newId(),
+          goalId: g.id,
+          title: _required(planTasks[i], 'title'),
+          position: i,
+          createdAt: now,
+          updatedAt: stamp,
+        ),
+    ];
+    final blocks = <TimeBlock>[];
+    for (final spec in timeBlocks) {
+      final b = TimeBlock(
+        id: _newId(),
+        projectId: p.id,
+        startTime: spec.start,
+        endTime: spec.end,
+        recurrence: WeeklyRecurrence(spec.weekdays),
+        startDate: dateOnly(now),
+        createdAt: now,
+        updatedAt: stamp,
+      );
+      final clashes = findTimeBlockClashes(b, data);
+      for (final other in blocks) {
+        final first = firstOverlapDate(b, other);
+        if (first != null) {
+          clashes.add(
+              TimeBlockClash(block: other, project: p, firstDate: first));
+        }
+      }
+      if (clashes.isNotEmpty) throw TimeBlockOverlapException(b, clashes);
+      blocks.add(b);
+    }
+    final profile = GoalProfile(
+      id: _newId(),
+      goalId: g.id,
+      goalType: goalType,
+      obstacles: obstacles,
+      obstacleNote: obstacleNote,
+      helps: helps,
+      createdAt: now,
+      updatedAt: stamp,
+    );
+    await _repository.save(ProjectRecords(
+      projects: [p],
+      goals: [g],
+      planTasks: tasks,
+      timeBlocks: blocks,
+      goalProfiles: [profile],
+    ));
+    _emit(ProjectChangeType.created, ProjectEntityKind.project, p);
+    _emit(ProjectChangeType.created, ProjectEntityKind.goal, g);
+    for (final t in tasks) {
+      _emit(ProjectChangeType.created, ProjectEntityKind.planTask, t);
+    }
+    for (final b in blocks) {
+      _emit(ProjectChangeType.created, ProjectEntityKind.timeBlock, b);
+    }
+    _emit(ProjectChangeType.created, ProjectEntityKind.goalProfile, profile);
+    return (project: p, goal: g, timeBlocks: blocks);
   }
 
   // Sync / maintenance -------------------------------------------------------
@@ -518,6 +743,18 @@ class ProjectService {
     final marksBefore = {
       for (final m in records.sessionMarks)
         m.key: _repository.getSessionMarkRecord(m.timeBlockId, m.date),
+    };
+    final overridesBefore = {
+      for (final o in records.sessionOverrides)
+        o.key: _repository.getSessionOverrideRecord(o.timeBlockId, o.date),
+    };
+    final focusBefore = {
+      for (final f in records.focusSessions)
+        f.id: _repository.getFocusSessionRecord(f.id),
+    };
+    final profilesBefore = {
+      for (final x in records.goalProfiles)
+        x.id: _repository.getGoalProfileRecord(x.id),
     };
     await _repository.applyRemote(records);
     void announce(ProjectEntityKind kind, String id, Object record,
@@ -572,6 +809,43 @@ class ProjectService {
           record: m,
           previous: previous));
     }
+    for (final o in records.sessionOverrides) {
+      final previous = overridesBefore[o.key];
+      _remoteChanges.add(ProjectChangeEvent(
+          type: o.isDeleted
+              ? ProjectChangeType.deleted
+              : (previous == null || previous.isDeleted
+                  ? ProjectChangeType.created
+                  : ProjectChangeType.updated),
+          kind: ProjectEntityKind.sessionOverride,
+          record: o,
+          previous: previous));
+    }
+    for (final f in records.focusSessions) {
+      final previous = focusBefore[f.id];
+      _remoteChanges.add(ProjectChangeEvent(
+          type: f.isDeleted
+              ? ProjectChangeType.deleted
+              : (previous == null
+                  ? ProjectChangeType.created
+                  : ProjectChangeType.updated),
+          kind: ProjectEntityKind.focusSession,
+          record: f,
+          previous: previous));
+    }
+    for (final x in records.goalProfiles) {
+      final previous = profilesBefore[x.id];
+      if (x.isDeleted && previous == null) continue;
+      _remoteChanges.add(ProjectChangeEvent(
+          type: x.isDeleted
+              ? ProjectChangeType.deleted
+              : (previous == null
+                  ? ProjectChangeType.created
+                  : ProjectChangeType.updated),
+          kind: ProjectEntityKind.goalProfile,
+          record: x,
+          previous: previous));
+    }
   }
 
   /// Wipes every local projects record (account switch / deletion).
@@ -579,6 +853,11 @@ class ProjectService {
   /// cancelled.
   Future<void> clearLocalData() async {
     final d = data;
+    final focus = _repository.getAllFocusSessionRecords();
+    final profiles = [
+      for (final x in _repository.getAllGoalProfileRecords())
+        if (!x.isDeleted) x,
+    ];
     await _repository.clearAll();
     void gone(ProjectEntityKind kind, Iterable<Object> records) {
       for (final r in records) {
@@ -587,6 +866,9 @@ class ProjectService {
       }
     }
 
+    gone(ProjectEntityKind.focusSession, focus);
+    gone(ProjectEntityKind.sessionOverride, d.sessionOverrides.values);
+    gone(ProjectEntityKind.goalProfile, profiles);
     gone(ProjectEntityKind.timeBlock, d.timeBlocks);
     gone(ProjectEntityKind.consistentAction, d.consistentActions);
     gone(ProjectEntityKind.planTask, d.planTasks);
@@ -626,6 +908,7 @@ class ProjectService {
     List<PlanTask> planTasks = const [],
     List<ConsistentAction> consistentActions = const [],
     List<TimeBlock> timeBlocks = const [],
+    List<GoalProfile> goalProfiles = const [],
   }) async {
     final now = _now();
     DateTime stamp(DateTime previous) => nextStamp(now, previous);
@@ -654,12 +937,18 @@ class ProjectService {
         x.copyWith(
             updatedAt: stamp(x.updatedAt), deletedAt: () => stamp(x.updatedAt)),
     ];
+    final dgp = [
+      for (final x in goalProfiles)
+        x.copyWith(
+            updatedAt: stamp(x.updatedAt), deletedAt: () => stamp(x.updatedAt)),
+    ];
     await _repository.save(ProjectRecords(
       projects: dp,
       goals: dg,
       planTasks: dk,
       consistentActions: dc,
       timeBlocks: db,
+      goalProfiles: dgp,
     ));
     void emitAll(ProjectEntityKind kind, List<Object> after, List<Object> before) {
       for (var i = 0; i < after.length; i++) {
@@ -667,6 +956,7 @@ class ProjectService {
       }
     }
 
+    emitAll(ProjectEntityKind.goalProfile, dgp, goalProfiles);
     emitAll(ProjectEntityKind.timeBlock, db, timeBlocks);
     emitAll(ProjectEntityKind.consistentAction, dc, consistentActions);
     emitAll(ProjectEntityKind.planTask, dk, planTasks);
@@ -685,6 +975,11 @@ class ProjectService {
     if (t.isEmpty) throw ArgumentError.value(value, name, 'must not be empty');
     return t;
   }
+
+  List<GoalProfile> _liveProfilesOf(String goalId) => [
+        for (final x in _repository.getAllGoalProfileRecords())
+          if (x.goalId == goalId && !x.isDeleted) x,
+      ];
 
   Project _project(String id) =>
       data.project(id) ?? (throw StateError('Unknown project: $id'));

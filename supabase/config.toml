@@ -156,13 +156,13 @@ enabled = true
 # The base URL of your website. Used as an allow-list for redirects and for constructing URLs used
 # in emails.
 # Perseveo: the hosted "email confirmed" page (see README "Email confirmation").
-site_url = "https://firtacosmingmail.github.io/HabitQuest/"
+site_url = "https://firtacosmingmail.github.io/Perseveo/"
 # The public URL that Auth serves on. Defaults to the API external URL with `/auth/v1` appended.
 # external_url = ""
 # A list of *exact* URLs that auth providers are permitted to redirect to post authentication.
 additional_redirect_urls = [
-  "https://firtacosmingmail.github.io/HabitQuest/",
-  "https://firtacosmingmail.github.io/HabitQuest/error.html",
+  "https://firtacosmingmail.github.io/Perseveo/",
+  "https://firtacosmingmail.github.io/Perseveo/error.html",
   "https://fwikodmrfoorbstmkedx.supabase.co/functions/v1/auth-confirm",
   # Old scheme (live today; remove once no HabitQuest build is in use).
   "habitquest://auth-callback",
@@ -515,4 +515,13 @@ verify_jwt = false
 verify_jwt = false
 
 [functions.session-marks]
+verify_jwt = false
+
+[functions.focus-sessions]
+verify_jwt = false
+
+[functions.session-overrides]
+verify_jwt = false
+
+[functions.goal-profiles]
 verify_jwt = false

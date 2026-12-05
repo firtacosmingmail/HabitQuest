@@ -5,6 +5,8 @@ import 'package:habit_quest/features/projects/models/plan_task.dart';
 import 'package:habit_quest/features/projects/models/projects_data.dart';
 import 'package:habit_quest/features/projects/models/session_mark.dart';
 import 'package:habit_quest/features/projects/models/goal.dart';
+import 'package:habit_quest/features/notifications/notification_taps.dart';
+import 'package:habit_quest/features/projects/notifications/project_notification_messages.dart';
 import 'package:habit_quest/features/projects/notifications/project_notification_planner.dart';
 import 'package:habit_quest/features/projects/notifications/project_notification_settings.dart';
 
@@ -32,11 +34,13 @@ List<ProjectNotification> plan(
   ProjectNotificationSettings settings = ProjectNotificationSettings.allOn,
   int cap = kProjectNotificationCap,
   DateTime? at,
+  bool focusTimer = false,
 }) => planProjectNotifications(
   data,
   now: at ?? now,
   settings: settings,
   cap: cap,
+  focusTimer: focusTimer,
 );
 
 List<String> keys(List<ProjectNotification> ns) => [for (final n in ns) n.key];
@@ -161,11 +165,7 @@ void main() {
       final data = ProjectsData.fromRecords(
         projects: [project('p1')],
         goals: [
-          goal(
-            't1',
-            deadline: DateTime(2026, 11, 20),
-            status: GoalStatus.done,
-          ),
+          goal('t1', deadline: DateTime(2026, 11, 20), status: GoalStatus.done),
         ],
         timeBlocks: [weekly('a1', days: monFri)],
         planTasks: [task('k1', DateTime(2026, 11, 18))],
@@ -232,9 +232,11 @@ void main() {
         plan(data, settings: s).map((n) => n.kind).toSet();
 
     test('each toggle controls its own kind', () {
+      // The lead reminder needs the focus timer flag (see below).
       expect(
         kinds(ProjectNotificationSettings.allOn),
-        ProjectNotificationKind.values.toSet(),
+        ProjectNotificationKind.values.toSet()
+          ..remove(ProjectNotificationKind.workSplitLead),
       );
       expect(kinds(ProjectNotificationSettings.allOff), isEmpty);
       expect(
@@ -356,5 +358,238 @@ void main() {
       expect(r.habitId, '${kProjectPayloadPrefix}p1');
       expect(r.firstFire, DateTime(2026, 11, 17, 9));
     });
+  });
+
+  group('focus timer: lead reminder and Start focus', () {
+    // Mon 16 Nov 10:00 ("Editing") and every day 14:00.
+    final data = ProjectsData.fromRecords(
+      projects: [project('p1', name: 'Content')],
+      timeBlocks: [
+        weekly('a1', label: 'Editing', days: {1}),
+        weekly('a2', days: {1, 2, 3, 4, 5, 6, 7}, start: '14:00', end: '15:00'),
+      ],
+    );
+    const sessionsOnly = ProjectNotificationSettings(
+      deadlines: false,
+      taskDeliveries: false,
+    );
+
+    test('the lead fires 15 minutes before each session start', () {
+      final ns = plan(
+        data,
+        settings: sessionsOnly,
+        focusTimer: true,
+        at: DateTime(2026, 11, 16, 9),
+        cap: 1000,
+      );
+      final leads = ns
+          .where((n) => n.kind == ProjectNotificationKind.workSplitLead)
+          .toList();
+      final starts = ns
+          .where((n) => n.kind == ProjectNotificationKind.workSplit)
+          .toList();
+      expect(leads, hasLength(starts.length));
+      for (final lead in leads) {
+        final start = starts.singleWhere(
+          (s) => s.key == lead.key.replaceFirst('lead|', 'split|'),
+        );
+        expect(start.fireAt.difference(lead.fireAt), kWorkSplitLeadTime);
+      }
+      expect(kWorkSplitLeadTime, const Duration(minutes: 15));
+      expect(keys(ns).take(4), [
+        'lead|a1|2026-11-16',
+        'split|a1|2026-11-16',
+        'lead|a2|2026-11-16',
+        'split|a2|2026-11-16',
+      ]);
+      expect(ns.first.fireAt, DateTime(2026, 11, 16, 9, 45));
+      expect(ns.first.title, 'Editing in 15 minutes');
+    });
+
+    test('a lead already past is skipped while its start still fires', () {
+      final ns = plan(
+        data,
+        settings: sessionsOnly,
+        focusTimer: true,
+        at: DateTime(2026, 11, 16, 9, 50),
+      );
+      expect(keys(ns).take(2), ['split|a1|2026-11-16', 'lead|a2|2026-11-16']);
+    });
+
+    test('the start carries Start focus and a block|date payload; the lead '
+        'opens the project', () {
+      final ns = plan(
+        data,
+        settings: sessionsOnly,
+        focusTimer: true,
+        at: DateTime(2026, 11, 16, 9),
+      );
+      final start = ns.firstWhere((n) => n.key == 'split|a1|2026-11-16');
+      final lead = ns.firstWhere((n) => n.key == 'lead|a1|2026-11-16');
+      final r = start.toRequest();
+      expect(r.habitId, 'project:p1|a1|2026-11-16');
+      expect(r.category, kStartFocusCategory);
+      expect(lead.toRequest().habitId, 'project:p1');
+      expect(lead.toRequest().category, isNull);
+      expect(isProjectNotificationId(lead.id), isTrue);
+      expect(lead.id, isNot(start.id));
+    });
+
+    test('flag off: no lead, no action, the same payload as before', () {
+      final ns = plan(
+        data,
+        settings: ProjectNotificationSettings.allOn,
+        at: DateTime(2026, 11, 16, 9),
+      );
+      expect(
+        ns.where((n) => n.kind == ProjectNotificationKind.workSplitLead),
+        isEmpty,
+      );
+      for (final n in ns) {
+        expect(n.toRequest().habitId, 'project:p1');
+        expect(n.toRequest().category, isNull);
+      }
+    });
+
+    test('toggles: leads and starts are independent', () {
+      Set<ProjectNotificationKind> kinds(ProjectNotificationSettings s) => plan(
+        data,
+        settings: s,
+        focusTimer: true,
+        at: DateTime(2026, 11, 16, 9),
+      ).map((n) => n.kind).toSet();
+      expect(kinds(sessionsOnly), {
+        ProjectNotificationKind.workSplit,
+        ProjectNotificationKind.workSplitLead,
+      });
+      expect(kinds(sessionsOnly.copyWith(workSplitLeads: false)), {
+        ProjectNotificationKind.workSplit,
+      });
+      expect(kinds(sessionsOnly.copyWith(workSplits: false)), {
+        ProjectNotificationKind.workSplitLead,
+      });
+      expect(kinds(ProjectNotificationSettings.allOff), isEmpty);
+    });
+
+    test('skips attended sessions (lead and start)', () {
+      final marked = ProjectsData.fromRecords(
+        projects: data.projects,
+        timeBlocks: data.timeBlocks,
+        sessionMarks: [
+          SessionMark(
+            timeBlockId: 'a1',
+            date: DateTime(2026, 11, 16),
+            attended: true,
+            updatedAt: now,
+          ),
+        ],
+      );
+      final ns = plan(
+        marked,
+        settings: sessionsOnly,
+        focusTimer: true,
+        at: DateTime(2026, 11, 16, 9),
+      );
+      expect(keys(ns).where((k) => k.contains('a1|2026-11-16')), isEmpty);
+    });
+
+    test('a lead at the end of the window for a session just after it', () {
+      // The window ends Mon 30 Nov 13:50; a2's 14:00 session there is out,
+      // its lead at 13:45 is in.
+      final ns = plan(
+        data,
+        settings: sessionsOnly,
+        focusTimer: true,
+        at: DateTime(2026, 11, 16, 13, 50),
+        cap: 1000,
+      );
+      expect(keys(ns).last, 'lead|a2|2026-11-30');
+      expect(keys(ns), isNot(contains('split|a2|2026-11-30')));
+    });
+
+    test('14-day window, nearest first, capped at 32 with leads', () {
+      final all = plan(
+        data,
+        settings: ProjectNotificationSettings.allOn,
+        focusTimer: true,
+        at: DateTime(2026, 11, 16, 9),
+        cap: 1000,
+      );
+      final until = DateTime(2026, 11, 16, 9).add(kProjectNotificationWindow);
+      expect(all.every((n) => !n.fireAt.isAfter(until)), isTrue);
+      final fires = all.map((n) => n.fireAt).toList();
+      expect(fires, [...fires]..sort());
+      // 14 daily a2 sessions + 2 Monday a1 sessions, each with a lead.
+      expect(all, hasLength(32));
+      final capped = plan(
+        data,
+        settings: ProjectNotificationSettings.allOn,
+        focusTimer: true,
+        at: DateTime(2026, 11, 16, 9),
+        cap: 20,
+      );
+      expect(capped, hasLength(20));
+      expect(keys(capped), keys(all).take(20).toList());
+      // The default cap: one more Monday block goes over it.
+      final more = ProjectsData.fromRecords(
+        projects: data.projects,
+        timeBlocks: [
+          ...data.timeBlocks,
+          weekly('a3', days: {2}),
+        ],
+      );
+      final defaultCap = plan(
+        more,
+        settings: ProjectNotificationSettings.allOn,
+        focusTimer: true,
+        at: DateTime(2026, 11, 16, 9),
+      );
+      expect(defaultCap, hasLength(kProjectNotificationCap));
+      expect(
+        keys(defaultCap),
+        keys(
+          plan(
+            more,
+            settings: ProjectNotificationSettings.allOn,
+            focusTimer: true,
+            at: DateTime(2026, 11, 16, 9),
+            cap: 1000,
+          ),
+        ).take(kProjectNotificationCap).toList(),
+      );
+    });
+  });
+
+  group('settings', () {
+    test('workSplitLeads defaults on and round-trips', () {
+      expect(const ProjectNotificationSettings().workSplitLeads, isTrue);
+      expect(
+        ProjectNotificationSettings.fromJson(const {}).workSplitLeads,
+        isTrue,
+      );
+      const off = ProjectNotificationSettings(workSplitLeads: false);
+      expect(ProjectNotificationSettings.fromJson(off.toJson()), off);
+      expect(ProjectNotificationSettings.allOff.anyOn, isFalse);
+    });
+  });
+
+  test('calm copy: no game talk', () {
+    final words = RegExp(
+      r'quest|slay|hero|xp|victory|launch',
+      caseSensitive: false,
+    );
+    final all = [
+      ...kWorkSplitTitles,
+      ...kWorkSplitBodies,
+      ...kWorkSplitLeadTitles,
+      ...kWorkSplitLeadBodies,
+      ...kDeadlineTitles.values.expand((e) => e),
+      ...kDeadlineBodies,
+      ...kTaskDeliveryTitles,
+      ...kTaskDeliveryBodies,
+    ];
+    for (final t in all) {
+      expect(words.hasMatch(t), isFalse, reason: t);
+    }
   });
 }

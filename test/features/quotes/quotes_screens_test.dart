@@ -11,7 +11,6 @@ import 'package:habit_quest/features/auth/auth_providers.dart';
 import 'package:habit_quest/features/quotes/quotes_providers.dart';
 import 'package:habit_quest/features/quotes/quotes_screen.dart';
 import 'package:habit_quest/features/quotes/saved_quotes_screen.dart';
-import 'package:habit_quest/features/quotes/widgets/quote_of_the_day_card.dart';
 
 import '../../helpers/fake_ad_service.dart';
 import '../../helpers/test_app.dart';
@@ -57,62 +56,39 @@ void main() {
     );
   }
 
-  testWidgets('Habits shows the Quote of the day card for the local day', (
+  testWidgets('no quote card on the first-run path (Today, All habits)', (
     tester,
   ) async {
-    await pump(tester);
-
-    expect(_key('quote-of-the-day-card'), findsOneWidget);
-    expect(find.text('Quote of the day'), findsOneWidget);
-    expect(find.text('“$_todayText”'), findsOneWidget);
-    expect(find.text('— Unknown'), findsOneWidget);
-    expect(api.calls, contains('quoteOfDay 2026-10-18'));
-    expect(_isLoved(tester, 'card-love-q3'), isFalse);
-
-    await tester.tap(_key('card-love-q3'));
-    await tester.pumpAndSettle();
-    expect(_isLoved(tester, 'card-love-q3'), isTrue);
-    expect(api.lovedIds, {'q3'});
-    // The saved list on the device knows it too, for offline use.
-    expect(cache.dailyQuote!.quote.loved, isTrue);
-  });
-
-  testWidgets('no quotes on the server: no card', (tester) async {
-    api = FakeQuotesApi(quotes: const []);
-    await pump(tester);
-    expect(find.byType(QuoteOfTheDayCard), findsOneWidget);
+    await pump(tester, location: '/today');
     expect(_key('quote-of-the-day-card'), findsNothing);
+    expect(find.text('Quote of the day'), findsNothing);
+    await pump(tester, location: '/habits');
+    expect(_key('quote-of-the-day-card'), findsNothing);
+    expect(api.calls.where((c) => c.startsWith('quoteOfDay')), isEmpty);
   });
 
-  testWidgets('tapping the card opens Quotes: today and past days, loved '
-      'state shared with the card', (tester) async {
-    await pump(tester);
-    await tester.tap(_key('card-love-q3'));
-    await tester.pumpAndSettle();
-
-    await tester.tap(_key('card-quote-q3'));
-    await tester.pumpAndSettle();
+  testWidgets('Quotes: today and past days, newest first, loved state', (
+    tester,
+  ) async {
+    await pump(tester, location: '/quotes');
     expect(find.byType(QuotesScreen), findsOneWidget);
     expect(find.text('Today · Sun, Oct 18'), findsOneWidget);
-    expect(_isLoved(tester, 'today-love-q3'), isTrue);
+    expect(_isLoved(tester, 'today-love-q3'), isFalse);
     expect(_key('past-quote-q2'), findsOneWidget);
     expect(_key('past-quote-q1'), findsOneWidget);
     expect(find.text('Sat, Oct 17'), findsOneWidget);
-    // Newest day first.
     expect(
       tester.getTopLeft(_key('past-quote-q2')).dy,
       lessThan(tester.getTopLeft(_key('past-quote-q1')).dy),
     );
     expect(find.byType(AdFrame), findsNothing);
 
-    // Unlove on the Quotes screen: the card follows.
     await tester.tap(_key('today-love-q3'));
     await tester.pumpAndSettle();
-    expect(_isLoved(tester, 'today-love-q3'), isFalse);
-    await tester.pageBack();
-    await tester.pumpAndSettle();
-    expect(_isLoved(tester, 'card-love-q3'), isFalse);
-    expect(api.lovedIds, isEmpty);
+    expect(_isLoved(tester, 'today-love-q3'), isTrue);
+    expect(api.lovedIds, {'q3'});
+    // The saved list on the device knows it too, for offline use.
+    expect(cache.dailyQuote!.quote.loved, isTrue);
   });
 
   testWidgets('love a past quote, find it in Saved, unlove it there', (
@@ -146,16 +122,16 @@ void main() {
   });
 
   testWidgets('a failed love rolls back and says so', (tester) async {
-    await pump(tester);
+    await pump(tester, location: '/quotes');
     api.failNextWith = const ApiException(
       code: ApiException.networkError,
       message: 'offline',
     );
 
-    await tester.tap(_key('card-love-q3'));
+    await tester.tap(_key('today-love-q3'));
     await tester.pump();
     await tester.pumpAndSettle();
-    expect(_isLoved(tester, 'card-love-q3'), isFalse);
+    expect(_isLoved(tester, 'today-love-q3'), isFalse);
     expect(_key('quote-love-error'), findsOneWidget);
     expect(find.textContaining("You're offline"), findsOneWidget);
     expect(api.lovedIds, isEmpty);
@@ -172,7 +148,7 @@ void main() {
     expect(_key('saved-quotes-empty'), findsOneWidget);
   });
 
-  testWidgets('offline: the card and Saved show the device cache', (
+  testWidgets('offline: Quotes and Saved show the device cache', (
     tester,
   ) async {
     // A previous online session filled the cache.
@@ -182,11 +158,7 @@ void main() {
     await cache.saveLovedQuotes(await api.lovedQuotes());
     api.offline = true;
 
-    await pump(tester);
-    expect(find.text('“$_todayText”'), findsOneWidget);
-
-    await tester.tap(_key('card-quote-q3'));
-    await tester.pumpAndSettle();
+    await pump(tester, location: '/quotes');
     expect(find.text('“$_todayText”'), findsOneWidget);
     expect(_key('past-quotes-error'), findsOneWidget);
 
@@ -196,14 +168,14 @@ void main() {
     expect(_isLoved(tester, 'saved-love-q2'), isTrue);
   });
 
-  testWidgets('a love from the card updates the cached saved list', (
+  testWidgets('a love on Quotes updates the cached saved list', (
     tester,
   ) async {
     await cache.claim(testSession.user.id);
     await cache.saveLovedQuotes(const []);
-    await pump(tester);
+    await pump(tester, location: '/quotes');
 
-    await tester.tap(_key('card-love-q3'));
+    await tester.tap(_key('today-love-q3'));
     await tester.pumpAndSettle();
     expect(cache.lovedQuotes!.map((q) => q.id), ['q3']);
   });

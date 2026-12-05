@@ -11,7 +11,8 @@ Base URL: `{SUPABASE_URL}/functions/v1/<name>`
 
 - Every request sends the header `apikey: <anon key>`.
 - Data endpoints (`habits`, `check-ins`, `game-state`, `projects`, `goals`,
-  `time-blocks`, `plan-tasks`, `consistent-actions`, `session-marks`, `quotes`,
+  `time-blocks`, `plan-tasks`, `consistent-actions`, `session-marks`,
+  `focus-sessions`, `session-overrides`, `quotes`,
   `quote-loves`,
   `admin-quotes`, `admin-stats`)
   and `auth-logout` also
@@ -139,7 +140,8 @@ Header `Authorization: Bearer <accessToken>`, no body.
   "createdAt": "2026-10-01T08:00:00.000Z",
   "archived": false,
   "updatedAt": "2026-10-07T09:15:00.000Z",
-  "deletedAt": null
+  "deletedAt": null,
+  "goalId": null
 }
 ```
 
@@ -153,6 +155,14 @@ Header `Authorization: Bearer <accessToken>`, no body.
 - `archived`: boolean.
 - `updatedAt`: timestamp, required on writes; drives last-write-wins.
 - `deletedAt`: `null` or timestamp (tombstone).
+- `goalId` (since `20261130120000_habit_goal_link.sql`): the `Goal` id (UUID,
+  lower-cased) the habit serves, or `null` for a habit not linked to a goal.
+  OPTIONAL on writes: when the key is **absent** (app versions from before
+  habits could be linked to goals), the stored value is **kept**, so an edit
+  from an old app never unlinks a habit; `null` clears the link. Not a UUID
+  → `400 invalid_input`. There is no foreign key: a habit may arrive before
+  its goal, and a deleted goal does not delete its habits (the app archives
+  them). Always returned (`null` when unlinked); old apps ignore it.
 
 ### CheckIn
 
@@ -299,7 +309,8 @@ signs in again with the new password right after the `204`.
 
 Body: `{ "confirm": "DELETE" }` (exactly; anything else → `400 invalid_input`).
 
-- `204`: the caller's `session_marks`, `plan_tasks`, `consistent_actions`,
+- `204`: the caller's `focus_sessions`, `session_overrides`, `goal_profiles`, `session_marks`,
+  `plan_tasks`, `consistent_actions`,
   `time_blocks`, `goals`, `projects`, `check_ins`, `habits`, `game_state` and
   `profiles`
   rows are deleted (with their JWT, RLS, children first), then the auth user with
@@ -313,20 +324,27 @@ Body: `{ "confirm": "DELETE" }` (exactly; anything else → `400 invalid_input`)
 ## Projects
 
 The Projects feature (`docs/PROJECTS.md` is the data contract: field
-meanings, recurrence and overlap rules). Six functions, one per entity,
+meanings, recurrence and overlap rules). Eight functions, one per entity,
 with **exactly the semantics of `habits` / `check-ins`**: same routes, LWW,
 tombstones, batch, delta pull and cursor, CORS, error shape and `401
 unauthorized` contract (JWT checked in code with `auth.getUser`). Tables:
 `projects`, `goals`, `time_blocks`, `plan_tasks`, `consistent_actions`,
-`session_marks` (`migrations/20261114120000_projects.sql`, reworked by
-`migrations/20261127120000_goals_time_blocks.sql`), RLS per `auth.uid()`, LWW
+`session_marks`, `focus_sessions`, `session_overrides`, `goal_profiles`
+(`migrations/20261114120000_projects.sql`,
+reworked by `migrations/20261127120000_goals_time_blocks.sql`;
+`focus_sessions` from `migrations/20261201120000_focus_sessions.sql`;
+`session_overrides` from `migrations/20261202093000_session_overrides.sql`;
+`goal_profiles` from `migrations/20261203120000_goal_profiles.sql`), RLS per `auth.uid()`, LWW
 SQL functions `upsert_<entity>`, `upsert_<entities>`, `soft_delete_<entity>`,
 `pull_<entities>` (SECURITY INVOKER).
 
 ```
 Project ─┬─ Goal ─┬─ PlanTask
-         │        └─ ConsistentAction   (text items)
-         └─ TimeBlock ── SessionMark    (recurring blocks of time)
+         │        ├─ ConsistentAction   (text items)
+         │        └─ GoalProfile        (onboarding answers)
+         └─ TimeBlock ─┬─ SessionMark      (recurring blocks of time)
+                       ├─ FocusSession     (focus timer runs)
+                       └─ SessionOverride  (moved / shrunk / skipped sessions)
 ```
 
 | Function | Resource | Id | List filter |
@@ -337,6 +355,9 @@ Project ─┬─ Goal ─┬─ PlanTask
 | `plan-tasks` | PlanTask | UUID | `?goalId=<uuid>` |
 | `consistent-actions` | ConsistentAction | UUID | `?goalId=<uuid>` |
 | `session-marks` | SessionMark | `<timeBlockId>\|<yyyy-MM-dd>` | `?timeBlockId=<uuid>` |
+| `focus-sessions` | FocusSession | UUID | `?timeBlockId=<uuid>` |
+| `session-overrides` | SessionOverride | `<timeBlockId>\|<yyyy-MM-dd>` | `?timeBlockId=<uuid>` |
+| `goal-profiles` | GoalProfile | UUID | `?goalId=<uuid>` |
 
 **Rework of 2026-11-27 (breaking).** `targets` was renamed `goals` (the
 function `/targets` is **removed**: old app builds calling it get `404`);
@@ -373,14 +394,16 @@ Routes, for each function `<f>` (see [Function `habits`](#function-habits)):
   undelete by writing `deletedAt: null` with a newer `updatedAt`.
 - Responses carry exactly the contract JSON of `docs/PROJECTS.md` (camelCase,
   UTC timestamps with milliseconds, `yyyy-MM-dd` dates, `HH:mm` times,
-  `null` fields sent as `null`), plus the derived `id` on session marks.
+  `null` fields sent as `null`), plus the derived `id` on session marks and
+  session overrides.
 - **Parent before child.** A goal or a time block needs its project on the
-  server, a plan task or consistent action its goal, a session mark its time
-  block (a tombstoned parent counts). Otherwise `409 parent_not_found`, with
+  server, a plan task, consistent action or goal profile its goal, a session mark, focus
+  session or session override its time block (a tombstoned parent counts). Otherwise `409 parent_not_found`, with
   a message such as "The project of this time block does not exist on the
   server; push the project first" (a batch is one transaction: nothing is
   written). Push projects → goals and time blocks → plan tasks, consistent
-  actions and session marks.
+  actions, session marks, focus sessions, session overrides and goal profiles. A focus
+  session or session override needs its time block, a goal profile its goal.
 - The server does **not** cascade soft deletes: the app tombstones the
   children itself (`docs/PROJECTS.md`) and pushes every tombstone. Hard
   deletes (account deletion only) cascade through the foreign keys.
@@ -458,6 +481,11 @@ Routes, for each function `<f>` (see [Function `habits`](#function-habits)):
 ```
 
 - A text item of a goal (what to do consistently); no schedule.
+- **Being retired.** Since Phase 4 ("habits linked to goals") the app turns
+  each consistent action into a daily `Habit` with the same id and
+  `goalId` (a one-off local migration) and stops writing consistent actions.
+  The table and this function stay, unchanged, for older app versions; they
+  will be dropped in a later migration once no supported version uses them.
 - `goalId`: UUID, required. `text`: not blank, max 500 characters (stored as
   sent). `sortOrder`: 32-bit integer, default `0`.
 
@@ -480,6 +508,112 @@ Routes, for each function `<f>` (see [Function `habits`](#function-habits)):
   `DELETE` tombstones the mark (`deletedAt`), like check-ins.
 - The server does not check that `date` is a session day of the time block
   or not in the future (app rules).
+
+### FocusSession (`focus-sessions`)
+
+One run of the focus timer on a time block. Routes as above
+(`/focus-sessions`, `/focus-sessions/<uuid>`, `/focus-sessions/batch`), list
+filter `?timeBlockId=<uuid>`. Table `focus_sessions` (primary key
+`(user_id, id)`, foreign key `(user_id, time_block_id)` → `time_blocks`,
+on delete cascade).
+
+```json
+{ "id": "f0c5…", "timeBlockId": "5f3c…", "date": "2026-12-01",
+  "startedAt": "2026-12-01T10:00:00.000Z", "plannedEnd": "2026-12-01T10:50:00.000Z",
+  "pausedAt": null, "pausedSeconds": 0, "endedAt": null, "outcome": null,
+  "createdAt": "…Z", "updatedAt": "…Z", "deletedAt": null }
+```
+
+- `timeBlockId`: UUID, required (`409 parent_not_found` if the time block is
+  not on the server). `date`: `yyyy-MM-dd`, required (the session day).
+- `startedAt`, `plannedEnd`: timestamps, required; `plannedEnd` strictly
+  after `startedAt`.
+- `pausedAt`: timestamp or `null` (default when missing); set while the
+  session is paused. Only a running session can be paused (`endedAt` must be
+  `null`) and not before `startedAt`.
+- `pausedSeconds`: integer `>= 0` (32-bit), default `0`: total paused time
+  so far.
+- `endedAt`: timestamp or `null` (default; `null` = running), not before
+  `startedAt` (it may be after `plannedEnd`).
+- `outcome`: `"finished"` | `"abandoned"` | `null` (default). It is set
+  **exactly** when `endedAt` is set.
+- Any violation → `400 invalid_input` (the table has the same checks).
+- Pause, resume, finish and abandon are plain writes of the whole session with
+  a newer `updatedAt` (LWW); `DELETE` tombstones it.
+- One active session per account is enforced by the app, not the server (two
+  devices may sync two active sessions; the client shows the newest).
+
+### SessionOverride (`session-overrides`)
+
+A change to one occurrence (session) of a time block: moved to another day
+and/or time, shrunk, or skipped. Routes as above (`/session-overrides`,
+`/session-overrides/<timeBlockId>%7C<yyyy-MM-dd>`, `/session-overrides/batch`),
+list filter `?timeBlockId=<uuid>`. Table `session_overrides` (primary key
+`(user_id, time_block_id, date)`, foreign key `(user_id, time_block_id)` →
+`time_blocks`, on delete cascade).
+
+```json
+{ "id": "5f3c…|2026-12-01", "timeBlockId": "5f3c…", "date": "2026-12-01",
+  "kind": "moved", "newDate": "2026-12-02", "startTime": "14:00", "endTime": "15:30",
+  "updatedAt": "…Z", "deletedAt": null }
+```
+
+- Keyed by `(timeBlockId, date)` exactly like session marks, where `date` is
+  the **original** day of the session (not the day it moved to): two devices
+  overriding the same session converge on one row. No `createdAt`.
+- `id` = `timeBlockId + "|" + date` (lower-case uuid), **derived** as for
+  session marks: responses include it, requests may omit it; when sent (body
+  or path) it must match `timeBlockId` and `date` (`400 invalid_input`
+  otherwise). URL-encode the `|` as `%7C` in a path. Batch `results[].id` is
+  this key.
+- `timeBlockId`: UUID, required (`409 parent_not_found` if the time block is
+  not on the server). `date`: `yyyy-MM-dd`, required.
+- `kind`: `"moved"` | `"shrunk"` | `"skipped"`, required.
+- `kind: "moved"`: `newDate` (`yyyy-MM-dd`), `startTime` and `endTime`
+  (`"HH:mm"`, 24 h, same format as time blocks) are all required, and
+  `endTime` must be strictly after `startTime` (same day, no move across
+  midnight).
+- `kind: "shrunk"` / `"skipped"`: `newDate`, `startTime` and `endTime` must be
+  `null` or absent (returned as `null`).
+- Any violation → `400 invalid_input` (the table has the same checks).
+- LWW on `updatedAt`: changing the kind (e.g. moved → skipped) is a write of
+  the whole override with a newer `updatedAt`; `DELETE` tombstones it
+  (`deletedAt`), which restores the original session in the app; undelete by
+  writing `deletedAt: null` with a newer `updatedAt`.
+- Hard-deleted with its time block (foreign key cascade) and with the account
+  (`account-delete`).
+- The server does not check that `date` is a session day of the time block,
+  nor overlaps with other blocks (app rules).
+
+### GoalProfile (`goal-profiles`)
+
+The onboarding wizard's answers about one goal (steps 3 and 4: what usually
+gets in the way, what would help). **Personal data**: only its owner can read
+it (RLS), it is deleted by `account-delete` and with the auth user, and the
+app tombstones it together with its goal. Routes as above
+(`/goal-profiles`, `/goal-profiles/<uuid>`, `/goal-profiles/batch`), list
+filter `?goalId=<uuid>`. Table `goal_profiles` (primary key `(user_id, id)`,
+foreign key `(user_id, goal_id)` → `goals`, on delete cascade).
+
+```json
+{ "id": "a0c5…", "goalId": "c41a…", "goalType": "creative",
+  "obstacles": ["no_time", "distractions"], "obstacleNote": "Evenings with the kids",
+  "helps": ["shorter_blocks"],
+  "createdAt": "…Z", "updatedAt": "…Z", "deletedAt": null }
+```
+
+- `goalId`: UUID, required (`409 parent_not_found` if the goal is not on the
+  server).
+- `goalType`: an option id or `null` (default when missing).
+- `obstacles`, `helps`: arrays of option ids, `[]` when missing or `null`; at
+  most 12 each, no repeats.
+- An option id is a short snake_case word (`^[a-z][a-z0-9_]{0,39}$`). The
+  server checks the shape only, not a fixed list: the app owns the list
+  (`lib/features/onboarding/domain/onboarding_options.dart`), so newer apps
+  can add options without a migration.
+- `obstacleNote`: the only free text; `null` (default) or a non-blank string
+  of at most 500 characters.
+- Any violation → `400 invalid_input` (the table has the same checks).
 
 ## Quotes
 

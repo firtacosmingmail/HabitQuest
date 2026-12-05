@@ -127,9 +127,9 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                 margin: EdgeInsets.zero,
                 child: ListTile(
                   key: const ValueKey('profile-settings'),
-                  leading: const Text('🔔', style: TextStyle(fontSize: 24)),
-                  title: const Text('Notifications'),
-                  subtitle: const Text('Choose which project nudges you get'),
+                  leading: const Text('⚙️', style: TextStyle(fontSize: 24)),
+                  title: const Text('Settings'),
+                  subtitle: const Text('Notifications and Export my plan'),
                   trailing: const Icon(Icons.chevron_right_rounded),
                   onTap: () => context.push(AppRoutes.settings),
                 ),
@@ -554,8 +554,8 @@ class _DangerZone extends StatelessWidget {
           ),
           const SizedBox(height: 6),
           const Text(
-            'Deleting your account removes your habits, check-ins, XP and '
-            'achievements for good, on every device.',
+            'Deleting your account removes your habits, projects, plans and '
+            'everything else you saved, for good, on every device.',
           ),
           const SizedBox(height: 12),
           OutlinedButton.icon(
@@ -814,7 +814,11 @@ class _DeleteAccountDialogState extends ConsumerState<DeleteAccountDialog> {
             const Text('This is permanent and cannot be undone. We will:'),
             const SizedBox(height: 8),
             bullet('🗑️', 'Delete your habits and check-ins'),
-            bullet('🏆', 'Erase your XP, level and achievements'),
+            bullet('🎯', 'Delete your projects and goals'),
+            bullet('🗓️', 'Delete your plans and time blocks'),
+            bullet('⏱️', 'Delete your focus sessions'),
+            bullet('📝', 'Delete your setup answers'),
+            bullet('💖', 'Delete your saved quotes'),
             bullet('📱', 'Remove all of it from this device too'),
             bullet('🔕', 'Cancel your reminders'),
             const SizedBox(height: 12),

@@ -3,9 +3,11 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/config/feature_flags.dart';
 import '../../../data/sync/string_store.dart';
 import '../../../domain/providers.dart';
 import '../../notifications/notifications_providers.dart';
+import '../../onboarding/onboarding_providers.dart';
 import '../../notifications/scheduler/notification_scheduler.dart';
 import '../projects_providers.dart';
 import 'project_notification_settings.dart';
@@ -69,6 +71,9 @@ final projectNotificationsControllerProvider =
           settings.changes,
         ]),
         now: ref.watch(clockProvider),
+        focusTimer: ref.watch(featureFlagsProvider).focusTimer,
+        permissionHandled: () =>
+            ref.read(onboardingStoreProvider).permissionHandled,
       );
       ref.onDispose(controller.dispose);
       return controller;

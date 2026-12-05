@@ -39,6 +39,11 @@ class RemoteHabit implements RemoteEntity {
   @override
   final DateTime? deletedAt;
 
+  /// `Goal.id` or `null` (Phase 4). Always sent by this app (`null` clears
+  /// the link); older apps omit it and the server then keeps the stored
+  /// value (supabase/API.md).
+  final String? goalId;
+
   const RemoteHabit({
     required this.id,
     required this.name,
@@ -50,6 +55,7 @@ class RemoteHabit implements RemoteEntity {
     this.archived = false,
     required this.updatedAt,
     this.deletedAt,
+    this.goalId,
   });
 
   bool get isDeleted => deletedAt != null;
@@ -65,6 +71,7 @@ class RemoteHabit implements RemoteEntity {
     archived: json['archived'] as bool? ?? false,
     updatedAt: parseTimestamp(json['updatedAt'], 'updatedAt'),
     deletedAt: parseTimestampOrNull(json['deletedAt'], 'deletedAt'),
+    goalId: json['goalId'] as String?,
   );
 
   @override
@@ -79,6 +86,7 @@ class RemoteHabit implements RemoteEntity {
     'archived': archived,
     'updatedAt': formatTimestamp(updatedAt),
     'deletedAt': deletedAt == null ? null : formatTimestamp(deletedAt!),
+    'goalId': goalId,
   };
 
   RemoteHabit copyWith({
@@ -90,6 +98,7 @@ class RemoteHabit implements RemoteEntity {
     bool? archived,
     DateTime? updatedAt,
     DateTime? Function()? deletedAt,
+    String? Function()? goalId,
   }) => RemoteHabit(
     id: id,
     name: name ?? this.name,
@@ -101,6 +110,7 @@ class RemoteHabit implements RemoteEntity {
     archived: archived ?? this.archived,
     updatedAt: updatedAt ?? this.updatedAt,
     deletedAt: deletedAt != null ? deletedAt() : this.deletedAt,
+    goalId: goalId != null ? goalId() : this.goalId,
   );
 
   @override
@@ -271,16 +281,20 @@ bool _jsonEquals(Object? a, Object? b) {
   return a == b;
 }
 
-/// The six Projects Edge Functions (`supabase/API.md` "Projects"), in
+/// The Projects Edge Functions (`supabase/API.md` "Projects"), in
 /// parent-first push order: project, then goals and time blocks, then
-/// their children (plan tasks, consistent actions, session marks).
+/// their children (plan tasks, consistent actions, session marks, focus
+/// sessions, session overrides, goal profiles).
 enum ProjectResource {
   projects('projects'),
   goals('goals'),
   timeBlocks('time-blocks'),
   planTasks('plan-tasks'),
   consistentActions('consistent-actions'),
-  sessionMarks('session-marks');
+  sessionMarks('session-marks'),
+  focusSessions('focus-sessions'),
+  sessionOverrides('session-overrides'),
+  goalProfiles('goal-profiles');
 
   const ProjectResource(this.function);
 
@@ -291,16 +305,16 @@ enum ProjectResource {
   String? get parentField => switch (this) {
     projects => null,
     goals || timeBlocks => 'projectId',
-    planTasks || consistentActions => 'goalId',
-    sessionMarks => 'timeBlockId',
+    planTasks || consistentActions || goalProfiles => 'goalId',
+    sessionMarks || focusSessions || sessionOverrides => 'timeBlockId',
   };
 
   /// The resource the parent lives in (`null` for projects).
   ProjectResource? get parent => switch (this) {
     projects => null,
     goals || timeBlocks => projects,
-    planTasks || consistentActions => goals,
-    sessionMarks => timeBlocks,
+    planTasks || consistentActions || goalProfiles => goals,
+    sessionMarks || focusSessions || sessionOverrides => timeBlocks,
   };
 }
 
@@ -308,8 +322,9 @@ enum ProjectResource {
 /// model's `toJson()` **is** the wire shape, so the payload stays opaque
 /// here and the sync layer maps it to / from the models.
 ///
-/// [id] is the record's UUID, or for session marks the derived key
-/// `timeBlockId|yyyy-MM-dd` (which the server also returns as `id`).
+/// [id] is the record's UUID, or for session marks and session overrides
+/// the derived key `timeBlockId|yyyy-MM-dd` (which the server also returns
+/// as `id`).
 class RemoteProjectRecord implements RemoteEntity {
   final ProjectResource resource;
   final Map<String, dynamic> json;
@@ -333,7 +348,9 @@ class RemoteProjectRecord implements RemoteEntity {
     ProjectResource resource,
     Map<String, dynamic> json,
   ) {
-    final id = resource == ProjectResource.sessionMarks
+    final id =
+        resource == ProjectResource.sessionMarks ||
+            resource == ProjectResource.sessionOverrides
         ? '${readString(json, 'timeBlockId')}|'
               '${formatDate(parseDate(json['date'], 'date'))}'
         : readString(json, 'id');
@@ -364,7 +381,8 @@ class RemoteProjectRecord implements RemoteEntity {
 
   @override
   Map<String, dynamic> toJson() => {
-    // Session marks: the server derives `id`; sending it is allowed.
+    // Session marks / overrides: the server derives `id`; sending it is
+    // allowed.
     ...json,
     'id': id,
   };

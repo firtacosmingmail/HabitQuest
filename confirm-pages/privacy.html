@@ -17,10 +17,16 @@
     {{CONTACT_EMAIL}}   the privacy contact email
     {{EFFECTIVE_DATE}}  the date this version takes effect, e.g. 1 December 2026
     {{COUNTRY}}         the developer's country (for the "who we are" section)
-  The data described below matches the app as of commit a26c259 (Supabase
-  account + sync, quote loves, Google AdMob with UMP consent and ATT, local
-  notifications, home-screen widgets, in-app account deletion). Update this
-  page whenever the app starts collecting something new.
+  The data described below matches the app as of local main d94aea2
+  (Release A: Supabase account + sync of habits, projects, goals, plan
+  tasks, time blocks, session marks, focus sessions, session overrides and
+  goal setup answers; game state and quote loves; Google AdMob with UMP
+  consent and ATT for free accounts; local notifications incl. exact alarms
+  on Android; home-screen widgets; on-device "Export my plan"; in-app
+  account deletion). Update this page whenever the app starts collecting
+  something new.
+  NOT PUBLISHED. Publishing is a separate, approved step (release checklist).
+  Do not copy this file to gh-pages from a docs task.
 -->
 <body class="doc-page">
   <main class="card doc">
@@ -28,8 +34,10 @@
     <h1>Privacy policy</h1>
     <p class="updated">Perseveo · effective {{EFFECTIVE_DATE}}</p>
 
-    <p>Perseveo (“the app”) is a habit tracker for iOS, Android and the web,
-    made by <strong>{{DEVELOPER_NAME}}</strong> (“we”, “us”). This policy
+    <p>Perseveo (“the app”) helps you finish a goal: you plan it, book time
+    for it, get reminded, focus with a timer and keep the habits that serve
+    it. It runs on iOS, Android and the web and is made by
+    <strong>{{DEVELOPER_NAME}}</strong> (“we”, “us”). This policy
     explains what data the app handles, why, who else receives it, and the
     choices you have. If you have a question, write to
     <a href="mailto:{{CONTACT_EMAIL}}">{{CONTACT_EMAIL}}</a>.</p>
@@ -37,17 +45,20 @@
     <h2>The short version</h2>
     <ul>
       <li>You need an account. We keep your <strong>email, display name and
-        your habit data</strong> on our backend so it syncs between your
-        devices.</li>
+        your plan</strong> (goals, tasks, time blocks, focus sessions,
+        habits and the answers you give in the guided setup) on our backend
+        so it syncs between your devices.</li>
       <li>We <strong>do not sell</strong> your data and we do not share your
-        habits with anyone.</li>
-      <li>The free iOS and Android apps show <strong>Google AdMob</strong>
-        banners. Google may use device identifiers for ads, <strong>only as
-        your consent choices allow</strong>. The web version has no ads.</li>
-      <li>Reminders and home-screen widgets work <strong>on your device
-        only</strong>.</li>
-      <li>You can <strong>delete your account and all its data</strong> from
-        the app at any time (Profile → Delete account).</li>
+        plan or your answers with anyone, advertisers included.</li>
+      <li>The free version of the iOS and Android apps shows
+        <strong>Google AdMob</strong> banners. Google may use device
+        identifiers for ads, <strong>only as your consent choices
+        allow</strong>. The web version has no ads.</li>
+      <li>Reminders, the focus timer's notification and home-screen widgets
+        work <strong>on your device only</strong>.</li>
+      <li>You can <strong>export your plan</strong> (Settings → Your data →
+        Export my plan) and <strong>delete your account and all its data</strong>
+        (Profile → Delete account) from the app at any time.</li>
     </ul>
 
     <h2>1. Your account</h2>
@@ -70,24 +81,52 @@
     <p>Your sign-in session is stored on your device in the system's secure
     storage (Keychain on iOS, Keystore-backed storage on Android).</p>
 
-    <h2>2. Your habits and progress</h2>
+    <h2>2. Your plan, habits and progress</h2>
     <p>The app works offline first: everything is saved on your device. When
     you are signed in and online, it also syncs to your account so your data
     survives a reinstall or a new phone:</p>
     <ul>
+      <li><strong>Projects and goals</strong>: project names, goal titles,
+        deadlines and status, the plan's tasks (title, optional delivery
+        date, done or not), and older goals' text notes (“consistent
+        actions”).</li>
+      <li><strong>Time blocks</strong>: the times you book for a project
+        (label, days, start and end time, start and end date), and which
+        sessions you marked as attended.</li>
+      <li><strong>Focus sessions</strong>: each time you run the focus timer
+        on a block, which block and day it was for, when it started, when it
+        was planned to end, its pauses, when it ended and whether you
+        finished it or stopped it.</li>
+      <li><strong>Session changes</strong>: when a block passes without you
+        and you choose what to do with it, which session it was and your
+        choice (moved to another day and time, done as a short 10-minute
+        session, or let go).</li>
+      <li><strong>Goal setup answers</strong> (personal): when you set up a
+        goal with the guided setup, the kind of goal, what you said usually
+        gets in the way and what would help (chosen from fixed lists), and
+        the optional note you typed. Only you can see them. We use them to
+        set up your plan (for example shorter sessions) and, later, to tailor
+        your reviews. They are deleted with the goal and with your account.
+        Your answers before you finish the setup stay on your device.</li>
       <li><strong>Habits</strong>: name, emoji, colour, schedule, start date,
-        reminder time, and whether a habit is archived.</li>
+        reminder time, whether a habit is archived, and the goal it serves
+        (if you linked one).</li>
       <li><strong>Check-ins</strong>: which habit you completed on which
         day.</li>
-      <li><strong>Game progress</strong>: XP, level, streak stats and
-        achievements.</li>
-      <li><strong>Saved quotes</strong>: which daily quotes you marked with
-        ♥.</li>
+      <li><strong>Progress counters</strong>: the app keeps an internal
+        tally (points, streak stats and milestones) for your account. It is
+        not shown in this version.</li>
+      <li><strong>Saved quotes</strong>: which quotes you marked with ♥, if
+        any.</li>
     </ul>
     <p>We use this data only to run the app for you (show, sync and restore
-    your habits and progress). We do not use it for advertising and do not
-    share it with advertisers. The daily quote itself is the same for everyone;
-    fetching it reveals nothing about you.</p>
+    your plan and habits, schedule your reminders). We do not use it for
+    advertising and do not share it with advertisers.</p>
+    <p><strong>Export my plan</strong> (Settings → Your data) builds a JSON
+    file and a Markdown file of your plan <strong>on your device</strong> and
+    hands them to your phone's share sheet (on the web, your browser
+    downloads them). Nothing is sent to us; where the files go is up to
+    you.</p>
 
     <h2>3. Where your data is stored</h2>
     <p>Our backend runs on <strong>Supabase</strong> (database, authentication
@@ -101,9 +140,11 @@
     European Commission's Standard Contractual Clauses.</p>
 
     <h2>4. Ads (iOS and Android)</h2>
-    <p>Perseveo is free thanks to a few small banner ads from
-    <strong>Google AdMob</strong>. Ads appear only in the habit list and on a
-    habit's detail screen. To show and measure ads, and to prevent ad fraud,
+    <p>The free version of Perseveo shows a few small banner ads from
+    <strong>Google AdMob</strong>. Ads appear only between the habits on the
+    Today screen and on a habit's detail screen; never in the guided setup,
+    the focus timer, your goals or your week. To show and measure ads, and to
+    prevent ad fraud,
     the Google Mobile Ads SDK may collect:</p>
     <ul>
       <li>your device's <strong>advertising identifier</strong> (Android
@@ -132,17 +173,24 @@
     <p>Google's use of this data is governed by Google's own policy:
     <a href="https://policies.google.com/technologies/partner-sites">How Google
     uses information from apps that use its services</a>. Ads are never shown
-    with your habits' content, and we never send your habits to Google.</p>
+    with your plan's content, and we never send your goals, habits, focus
+    sessions or setup answers to Google.</p>
 
     <h2>5. Reminders and notifications</h2>
-    <p>Habit reminders are <strong>local notifications</strong> scheduled on
-    your device from your habits' reminder times. They are not sent through
-    our servers or any push service. You can turn notifications off in your
-    device settings.</p>
+    <p>All reminders are <strong>local notifications</strong> scheduled on
+    your device: 15 minutes before a time block and at its start (with a
+    “Start focus” button), when a focus session ends, before a goal's
+    deadline, the day before a plan task is due, and at your habits'
+    reminder times. They are not sent through our servers or any push
+    service. On Android the app uses exact alarms (“Alarms &amp; reminders”,
+    if you allow it) so block reminders arrive on time. You can switch each
+    kind off in Settings, or turn notifications off in your device
+    settings.</p>
 
     <h2>6. Home-screen widgets</h2>
-    <p>The widgets show today's due habits and today's quote. The app shares
-    this snapshot with the widget through your device's local storage only
+    <p>The widgets show today's habits, your week's time blocks and the
+    focus timer (the running session or your next block). The app shares
+    this snapshot with the widgets through your device's local storage only
     (an App Group on iOS, app preferences on Android). Checking off a habit on
     a widget is applied by the app like any other check-in. Nothing extra
     leaves your device because of the widgets.</p>
@@ -159,11 +207,14 @@
     <p>We keep your account and synced data for as long as you have an
     account. You can delete your account at any time in the app:
     <strong>Profile → Danger zone → Delete account</strong> (you need to be
-    online). This permanently deletes your check-ins, habits, game progress,
-    saved quotes, profile and login from our backend, and wipes the app's
-    data and scheduled reminders from that device.</p>
+    online). This permanently deletes your projects, goals, plan tasks,
+    time blocks, attended marks, focus sessions, session changes, goal setup
+    answers, habits, check-ins, progress counters, saved quotes, profile and
+    login from our backend, and wipes the app's data and scheduled reminders
+    from that device. Deleting a single goal in the app also deletes its
+    setup answers.</p>
     <p>If you can't use the app, email
-    <a href="mailto:{{CONTACT_EMAIL}}?subject=Habit%20Quest%20account%20deletion">{{CONTACT_EMAIL}}</a>
+    <a href="mailto:{{CONTACT_EMAIL}}?subject=Perseveo%20account%20deletion">{{CONTACT_EMAIL}}</a>
     from the address of your account and ask us to delete it; we will do so
     within 30 days. Backups of the backend roll over and are gone within a
     short period after deletion.</p>
@@ -172,8 +223,9 @@
     <p>Depending on where you live (for example under the GDPR in the EU/UK or
     US state laws such as the CCPA), you may have the right to access,
     correct, export or delete your personal data, and to object to or restrict
-    some processing. Most of this you can do in the app (edit your name,
-    delete your account). For anything else, write to
+    some processing. Most of this you can do in the app (edit your name or
+    your plan, export your plan, delete your account). For anything else,
+    write to
     <a href="mailto:{{CONTACT_EMAIL}}">{{CONTACT_EMAIL}}</a>. You may also
     complain to your local data protection authority.</p>
     <p>Legal bases (GDPR): running the app and syncing your account is

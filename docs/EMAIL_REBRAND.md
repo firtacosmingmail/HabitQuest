@@ -39,14 +39,22 @@ So the email body never names the product: no HabitQuest, and no Perseveo.
 ### 2. The confirmation link URL
 
 `{{ .ConfirmationURL }}` expands to
-`https://fwikodmrfoorbstmkedx.supabase.co/auth/v1/verify?token=…&type=signup&redirect_to=https://firtacosmingmail.github.io/HabitQuest/`.
-The user sees this on hover or long-press. It contains `HabitQuest` because
-`redirect_to` is the GitHub Pages URL: the `CONFIRM_SUCCESS_URL` secret that
-`auth-register` passes as `emailRedirectTo`, and also the live `site_url`.
+`https://fwikodmrfoorbstmkedx.supabase.co/auth/v1/verify?token=…&type=signup&redirect_to=<success page>`.
+The user sees this on hover or long-press. `redirect_to` is the GitHub Pages
+URL: the `CONFIRM_SUCCESS_URL` secret that `auth-register` passes as
+`emailRedirectTo`, and also the live `site_url`.
 
-- live `site_url`: `https://firtacosmingmail.github.io/HabitQuest/`
-- live `uri_allow_list`: `https://firtacosmingmail.github.io/HabitQuest/`,
-  `https://firtacosmingmail.github.io/HabitQuest/error.html`,
+When this was checked (2026-11-30) the live values still used the old Pages
+path `https://firtacosmingmail.github.io/HabitQuest/`. The GitHub repo has
+since been renamed to `firtacosmingmail/Perseveo`, so the pages now live at
+`https://firtacosmingmail.github.io/Perseveo/` and the old path returns 404.
+Moving the live `site_url`, `uri_allow_list` and the `CONFIRM_*` secrets is
+described in README "Email confirmation" > "Pages address after the repo
+rename". Target values:
+
+- `site_url`: `https://firtacosmingmail.github.io/Perseveo/`
+- `uri_allow_list`: `https://firtacosmingmail.github.io/Perseveo/`,
+  `https://firtacosmingmail.github.io/Perseveo/error.html`,
   `https://fwikodmrfoorbstmkedx.supabase.co/functions/v1/auth-confirm`,
   `habitquest://auth-callback`
 
@@ -86,8 +94,8 @@ Everything that's user-visible here already says Perseveo:
   `supabase config push` for this anyway; use the PATCH below.
 - `confirm-pages/index.html`, `error.html`: Perseveo text, `perseveo://` links.
 - Edge functions (`auth-confirm`, `auth-register`, `_shared/supabase_auth.ts`):
-  no user-visible HabitQuest text. The only hit is the default success-page URL
-  `https://firtacosmingmail.github.io/HabitQuest/`, which stays (see leftovers).
+  no user-visible HabitQuest text. The default success-page URL is
+  `https://firtacosmingmail.github.io/Perseveo/` (moved with the repo rename).
 
 No other template files were added: the live recovery, magic link, email
 change and invite templates don't mention HabitQuest.
@@ -127,8 +135,9 @@ Notes:
   to the `auth-confirm` Edge Function, which then redirects to the same pages.
   `auth-confirm` is already deployed (v3, `verify_jwt` off) and the
   `CONFIRM_SUCCESS_URL` / `CONFIRM_ERROR_URL` secrets exist (their SHA-256
-  digests from `supabase secrets list` match the two github.io page URLs). The new link has
-  no `HabitQuest` in it.
+  digests from `supabase secrets list` match the two **old** `/HabitQuest/`
+  page URLs, which now 404: move them first, see README "Pages address after
+  the repo rename"). The new link has no `HabitQuest` in it.
 - Rollback: PATCH back the two values quoted in "The live email itself" above.
 
 ### C. Edge functions: **no redeploy needed**
@@ -137,12 +146,11 @@ No function code changed in this rebrand.
 
 ## Known leftovers (left on purpose)
 
-- GitHub repo `firtacosmingmail/HabitQuest` and the Pages path
-  `https://firtacosmingmail.github.io/HabitQuest/` (success/error pages,
-  `site_url`, `uri_allow_list`, the CONFIRM_* secrets,
-  `DEFAULT_CONFIRM_SUCCESS_URL` in `_shared/supabase_auth.ts`). The path shows
-  in the browser address bar on the success page, and in the email link while
-  the stock template is live.
+- The GitHub repo is now `firtacosmingmail/Perseveo`, and the Pages path
+  `https://firtacosmingmail.github.io/Perseveo/`. The repo files
+  (`config.toml`, `DEFAULT_CONFIRM_SUCCESS_URL` in `_shared/supabase_auth.ts`,
+  docs) use the new path; the live `site_url`, `uri_allow_list` and CONFIRM_*
+  secrets still need moving (README "Pages address after the repo rename").
 - `habitquest://auth-callback` in the live redirect allow-list and in
   `config.toml` (the legacy scheme for old builds).
 - `perseveo://auth-callback` isn't in the live allow-list yet (README "Auth

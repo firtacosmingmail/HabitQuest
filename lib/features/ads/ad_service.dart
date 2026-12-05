@@ -1,6 +1,7 @@
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../entitlements/entitlements.dart';
 import 'ad_config.dart';
 import 'ad_placement.dart';
 // Web never sees google_mobile_ads (it imports dart:io): the stub returns a
@@ -66,6 +67,17 @@ class NoopAdService implements AdService {
 /// Whether to show the "Ad privacy choices" entry (Settings).
 final adPrivacyOptionsRequiredProvider = FutureProvider<bool>(
   (ref) => ref.watch(adServiceProvider).privacyOptionsRequired(),
+);
+
+/// Whether ads may be shown at all: the account's plan includes ads
+/// ([Entitlements.showAds], true on the free plan) AND the build allows them
+/// (`ADS_ENABLED`, see [AdConfig]). `AdSlot` and `AdsBootstrap` check this,
+/// so when it is false no slot renders, no ad is requested and no consent
+/// form is shown.
+final adsVisibleProvider = Provider<bool>(
+  (ref) =>
+      ref.watch(entitlementsProvider).showAds &&
+      ref.watch(adConfigProvider).enabled,
 );
 
 /// The ad service for this platform; override in tests.

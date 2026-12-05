@@ -1,6 +1,8 @@
 // End-to-end flows through the full app (router, shell, game engine):
 // whichever screen a check-in comes from, streaks, XP and the calendar must
 // agree, because every screen goes through HabitService.toggleCompletion.
+// The game UI is hidden, but the engine keeps the XP ledger: XP is checked
+// on the profile provider, never on screen.
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -27,7 +29,12 @@ void main() {
     tester.view.physicalSize = const Size(900, 2200);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
-    return pumpHabitQuestApp(tester, repository: repo, clock: clock);
+    return pumpHabitQuestApp(
+      tester,
+      repository: repo,
+      clock: clock,
+      initialLocation: '/today',
+    );
   }
 
   Future<void> goToTab(WidgetTester tester, String label) async {
@@ -40,18 +47,25 @@ void main() {
     await tester.pumpAndSettle();
   }
 
+  /// The Week tab on its month grid (today selected).
+  Future<void> goToMonth(WidgetTester tester) async {
+    await goToTab(tester, 'Week');
+    await tester.tap(key('calendar-mode-month'));
+    await tester.pumpAndSettle();
+  }
+
   bool cardCompleted(WidgetTester tester, String id) =>
       tester.widget<HabitCard>(key('habit-card-$id')).completed;
 
   String text(WidgetTester tester, String k) =>
       tester.widget<Text>(key(k)).data!;
 
-  testWidgets('create a habit, check in: XP, streak and Quest profile update',
+  testWidgets('create a habit from Today, check in: streak and XP ledger',
       (tester) async {
     final repo = InMemoryHabitRepository();
     final c = await pumpApp(tester, repo: repo);
 
-    await tester.tap(key('empty-create-habit'));
+    await tester.tap(key('today-new-habit'));
     await tester.pumpAndSettle();
     await tester.enterText(key('habit-name'), 'Stretch');
     await tester.tap(key('save-habit'));
@@ -76,33 +90,29 @@ void main() {
     expect(profile.xp, 36);
     expect(profile.stats.totalCheckIns, 1);
     expect(profile.stats.perfectDays, 1);
-
-    await goToTab(tester, 'Quest');
-    expect(text(tester, 'hero-xp'), '36 / 100 XP');
-    expect(
-      find.descendant(of: key('stat-check-ins'), matching: find.text('1')),
-      findsOneWidget,
-    );
+    // Hidden game layer: no XP or level on screen.
+    expect(find.textContaining('XP'), findsNothing);
+    expect(find.text('Quest'), findsNothing);
   });
 
   testWidgets(
-      'check-ins from the calendar and the details screen show up on the '
-      'Habits screen and in the Quest profile', (tester) async {
+      'check-ins from the month grid and the details screen show up on '
+      'Today and in the XP ledger', (tester) async {
     final repo = InMemoryHabitRepository(
       habits: [habit(id: 'h1', startDate: d(2026, 1, 1))],
     );
     final c = await pumpApp(tester, repo: repo);
 
-    // Today, from the Calendar tab (today is selected by default).
-    await goToTab(tester, 'Calendar');
+    // Today, from the Week tab's month grid (today is selected).
+    await goToMonth(tester);
     await tester.tap(key('calendar-toggle-h1'));
     await tester.pumpAndSettle();
     expect(text(tester, 'calendar-selected-progress'), '⭐ Perfect!');
     expect(key('perfect-day-2026-01-05'), findsOneWidget);
     expect(c.read(gameProfileProvider).xp, 36);
 
-    // Back on Habits: checked in, streak 1.
-    await goToTab(tester, 'Habits');
+    // Back on Today: checked in, streak 1.
+    await goToTab(tester, 'Today');
     expect(cardCompleted(tester, 'h1'), isTrue);
     expect(text(tester, 'today-progress'), '1/1 done');
 
@@ -127,16 +137,10 @@ void main() {
     expect(profile.stats.perfectDays, 2);
     expect(profile.stats.bestStreakEver, 2);
 
-    // The calendar shows the past Perfect Day too.
-    await goToTab(tester, 'Calendar');
+    // The month grid shows the past Perfect Day too (the Week tab kept
+    // its month view).
+    await goToTab(tester, 'Week');
     expect(key('perfect-day-2026-01-04'), findsOneWidget);
-
-    await goToTab(tester, 'Quest');
-    expect(text(tester, 'hero-xp'), '72 / 100 XP');
-    expect(
-      find.descendant(of: key('stat-perfect-days'), matching: find.text('2')),
-      findsOneWidget,
-    );
   });
 
   testWidgets('un-checking reverses XP, and toggling again cannot farm XP',
@@ -164,14 +168,14 @@ void main() {
     expect(cardCompleted(tester, 'h1'), isFalse);
     expect(text(tester, 'today-progress'), '0/1 done');
 
-    // On again from the calendar, off again from Habits: never more than
+    // On again from the month grid, off again from Today: never more than
     // the one check-in is worth.
-    await goToTab(tester, 'Calendar');
+    await goToMonth(tester);
     await tester.tap(key('calendar-toggle-h1'));
     await tester.pumpAndSettle();
     expect(c.read(gameProfileProvider).xp, 36);
 
-    await goToTab(tester, 'Habits');
+    await goToTab(tester, 'Today');
     await tester.tap(key('checkin-h1'));
     await tester.pumpAndSettle();
     expect(c.read(gameProfileProvider).xp, 0);

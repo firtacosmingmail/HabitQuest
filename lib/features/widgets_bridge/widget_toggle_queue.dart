@@ -46,20 +46,20 @@ class PendingToggle {
   });
 
   Map<String, dynamic> toJson() => {
-        'id': id,
-        'habitId': habitId,
-        'date': date,
-        'done': done,
-        'at': at.toUtc().toIso8601String(),
-      };
+    'id': id,
+    'habitId': habitId,
+    'date': date,
+    'done': done,
+    'at': at.toUtc().toIso8601String(),
+  };
 
   factory PendingToggle.fromJson(Map<String, dynamic> json) => PendingToggle(
-        id: json['id'] as String,
-        habitId: json['habitId'] as String,
-        date: json['date'] as String,
-        done: json['done'] as bool,
-        at: DateTime.parse(json['at'] as String),
-      );
+    id: json['id'] as String,
+    habitId: json['habitId'] as String,
+    date: json['date'] as String,
+    done: json['done'] as bool,
+    at: DateTime.parse(json['at'] as String),
+  );
 }
 
 /// Reads the queue (unreadable entries are dropped).

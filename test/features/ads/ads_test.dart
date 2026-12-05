@@ -34,7 +34,14 @@ String listSequence(WidgetTester tester) {
   return items.map((i) => i.$2).join();
 }
 
-Future<void> pumpHabits(WidgetTester tester, int daily, {int other = 0}) async {
+/// The Today tab (or [location]) with [daily] habits due today and [other]
+/// habits not due (Tuesdays only; the clock is a Monday).
+Future<void> pumpHabits(
+  WidgetTester tester,
+  int daily, {
+  int other = 0,
+  String location = '/today',
+}) async {
   tester.view.physicalSize = const Size(420, 9000);
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
@@ -50,6 +57,7 @@ Future<void> pumpHabits(WidgetTester tester, int daily, {int other = 0}) async {
     tester,
     repository: repo,
     clock: clock,
+    initialLocation: location,
     overrides: [fakeAdsOverride()],
   );
 }
@@ -153,11 +161,11 @@ void main() {
     );
   });
 
-  group('habits list placement (fake ads)', () {
+  group('habits list placement on Today (fake ads)', () {
     testWidgets('after the first 3 cards, then every 6', (tester) async {
-      await pumpHabits(tester, 6, other: 4);
+      await pumpHabits(tester, 10, other: 4);
+      // Only today's habits are on Today: ads after cards 3 and 9.
       expect(find.byType(HabitCard), findsNWidgets(10));
-      // Cards 1-6 under Today, 7-10 under Other habits: ads after 3 and 9.
       expect(listSequence(tester), 'CCCACCCCCCAC');
       // Ads sit between cards, never inside one (so never between a card
       // and its check-in button).
@@ -178,12 +186,34 @@ void main() {
       expect(listSequence(tester), 'CCA');
     });
 
-    testWidgets('empty list: no ads', (tester) async {
-      await pumpHabits(tester, 0);
-      expect(find.text('Your quest begins here'), findsOneWidget);
+    testWidgets('no habits due: no ads', (tester) async {
+      await pumpHabits(tester, 0, other: 2);
+      expect(find.text('No habits due today.'), findsOneWidget);
       expect(adFinder, findsNothing);
       expect(find.byType(AdSlot), findsNothing);
     });
+
+    testWidgets('All habits has no ad slot (it moved to Today)', (
+      tester,
+    ) async {
+      await pumpHabits(tester, 6, other: 4, location: '/habits');
+      expect(find.byType(HabitCard), findsNWidgets(10));
+      expect(find.byType(AdSlot), findsNothing);
+    });
+
+    for (final location in [
+      '/focus',
+      '/welcome',
+      '/week',
+      '/projects',
+      '/habits/new',
+    ]) {
+      testWidgets('no ad slot on $location', (tester) async {
+        await pumpHabits(tester, 6, location: location);
+        expect(find.byType(AdSlot), findsNothing);
+        expect(find.byType(AdFrame), findsNothing);
+      });
+    }
 
     testWidgets('the ad frame is narrower than the habit cards', (
       tester,

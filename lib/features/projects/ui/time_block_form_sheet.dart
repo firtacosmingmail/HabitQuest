@@ -35,9 +35,10 @@ enum _Mode { weekly, monthly }
 /// TIME BLOCK form (project level): optional label, start / end time, days
 /// of the week OR days of the month, optional start and end dates
 /// (open-ended without an end date). Clashes with any project's blocks are
-/// shown live ([ProjectService.clashesFor]); saving a clashing block is
-/// BLOCKED: the service's [TimeBlockOverlapException] message is shown and
-/// the form stays open.
+/// shown live in red ([ProjectService.clashesFor]) and disable Save, since
+/// saving a clashing block is BLOCKED. If a clash appears between the check
+/// and the save, the service's [TimeBlockOverlapException] message is shown
+/// and the form stays open.
 class TimeBlockFormSheet extends ConsumerStatefulWidget {
   final Project project;
   final TimeBlock? block;
@@ -432,7 +433,11 @@ class _TimeBlockFormSheetState extends ConsumerState<TimeBlockFormSheet> {
             const SizedBox(height: 8),
             FilledButton.icon(
               key: const ValueKey('save-time-block'),
-              onPressed: _saving || validation != null ? null : _save,
+              // Save would refuse any clash (docs/PROJECTS.md "Overlap
+              // rule"), so it is off while one shows.
+              onPressed: _saving || validation != null || clashes.isNotEmpty
+                  ? null
+                  : _save,
               icon: const Icon(Icons.check_rounded),
               label: Text(widget.block == null ? 'Add time block' : 'Save'),
             ),

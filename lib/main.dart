@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:hive_ce_flutter/hive_ce_flutter.dart';
 
 import 'app.dart';
+import 'core/config/feature_flags.dart';
 import 'data/repositories/hive_habit_repository.dart';
 import 'data/sync/string_store.dart';
 import 'data/sync/sync_meta.dart';
@@ -11,8 +12,13 @@ import 'domain/providers.dart';
 import 'features/ads/ads_bootstrap.dart';
 import 'features/game/game_providers.dart';
 import 'features/game/game_repository.dart';
+import 'features/goal_habits/goal_habits_bootstrap.dart';
 import 'features/notifications/notifications_bootstrap.dart';
+import 'features/onboarding/data/onboarding_store.dart';
+import 'features/onboarding/onboarding_providers.dart';
+import 'features/projects/data/goal_habits_migration.dart';
 import 'features/projects/data/hive_project_repository.dart';
+import 'features/projects/data/missed_block_prompt_store.dart';
 import 'features/projects/data/projects_storage_migration.dart';
 import 'features/projects/notifications/project_notification_settings.dart';
 import 'features/projects/notifications/project_notifications_providers.dart';
@@ -33,6 +39,12 @@ Future<void> main() async {
   // target time blocks → project time blocks), including the pending sync
   // entries and the pull cursors. Must run before the queue loads.
   await migrateHiveProjectsStorage(syncQueue: queueStore, syncMeta: metaStore);
+  // Phase 4: a goal's consistent actions become habits linked to the goal
+  // (one-off, idempotent; it creates habits, so it follows the flag, which
+  // is ON by default since Release A: see FeatureFlags.releaseA).
+  if (FeatureFlags.current.goalHabits) {
+    await migrateHiveGoalHabits(syncQueue: queueStore);
+  }
   final queue = SyncQueue(queueStore);
   final meta = SyncMeta(metaStore);
   final repository = await HiveHabitRepository.open(recorder: queue);
@@ -42,6 +54,14 @@ Future<void> main() async {
   // Projects notification toggles (device-local, Settings screen).
   final projectNotificationSettings = ProjectNotificationSettingsStore(
     await HiveStringStore.open(ProjectNotificationSettingsStore.boxName),
+  );
+  // Sessions the missed-block sheet was already offered for (device-local).
+  final missedBlockPrompts = MissedBlockPromptStore(
+    await HiveStringStore.open(MissedBlockPromptStore.boxName),
+  );
+  // The onboarding wizard's draft and status (device-local).
+  final onboardingStore = OnboardingStore(
+    await HiveStringStore.open(OnboardingStore.boxName),
   );
   // Today's quote and the saved quotes, for offline use.
   final quotesCache = QuotesCache(
@@ -57,14 +77,21 @@ Future<void> main() async {
         syncQueueProvider.overrideWithValue(queue),
         syncMetaProvider.overrideWithValue(meta),
         quotesCacheProvider.overrideWithValue(quotesCache),
-        projectNotificationSettingsStoreProvider
-            .overrideWithValue(projectNotificationSettings),
+        missedBlockPromptStoreProvider.overrideWithValue(missedBlockPrompts),
+        onboardingStoreProvider.overrideWithValue(onboardingStore),
+        projectNotificationSettingsStoreProvider.overrideWithValue(
+          projectNotificationSettings,
+        ),
       ],
       // Home-screen widgets: snapshot writer + queued widget check-offs
       // (no-op on web; see docs/WIDGETS.md).
       child: const WidgetBridgeBootstrap(
         child: NotificationsBootstrap(
-          child: SyncBootstrap(child: AdsBootstrap(child: HabitQuestApp())),
+          child: SyncBootstrap(
+            child: GoalHabitsBootstrap(
+              child: AdsBootstrap(child: HabitQuestApp()),
+            ),
+          ),
         ),
       ),
     ),

@@ -10,6 +10,31 @@ All names below are defined once in
 Native code must use exactly these values. The package is
 [`home_widget` 0.10.0](https://pub.dev/packages/home_widget).
 
+## Release A (implementation plan phase 4)
+
+- **Today's habits** lists what the Today tab lists: today's habits of the
+  active goals (live, not done, project not archived) plus the habits "Not
+  linked to a goal" (`todayHabits` in `lib/features/today/today.dart`,
+  applied by `WidgetBridge.buildCurrentSnapshot`; the upcoming days too).
+- **Work split** is unchanged. **Focus** (new in Release A, phase 1) shows
+  the running focus session's countdown or the next block; the focus timer
+  flag is on by default, so the `focus` object is filled for every
+  signed-in user.
+- **Widgets users can add:** Today's habits, Work split, Focus. Tapping
+  Focus opens `/focus`.
+- **Daily quote is retired.** It stays registered so a widget already placed
+  keeps rendering, but shows a static "This widget is retired" card that
+  opens the app (`perseveo://open`) and reads no data. Android hides it from
+  the picker (`android:widgetFeatures="hide_from_picker"`, no update period,
+  no refresh work). WidgetKit cannot hide a kind, so on iOS it is listed as
+  "Daily quote (retired)". The snapshot keeps its `quote` field for format
+  compatibility. The older sections below describe the quote as it was.
+- **Links:** `perseveo://open`, `perseveo://widget/toggle?...` and the old
+  `perseveo://quotes` open the Today tab (`/today`);
+  `perseveo://calendar/work-split?date=` opens the Week tab (`/week?date=`).
+  Old in-app locations redirect: `/calendar` → `/week`, `/quest` and `/quote`
+  → `/today`.
+
 ## Storage
 
 | | iOS | Android |
@@ -26,11 +51,11 @@ Runner already has the App Group entitlement
 Native code only **reads** `hq_widget_snapshot`. It must never write either
 key. Check-offs go through the interactive callback (see below).
 
-## Snapshot JSON (`version` 1)
+## Snapshot JSON (`version` 2)
 
 ```json
 {
-  "version": 1,
+  "version": 2,
   "date": "2026-10-17",
   "generatedAt": "2026-10-17T06:00:00.000Z",
   "state": "ok",
@@ -55,13 +80,23 @@ key. Check-offs go through the interactive callback (see below).
   },
   "upcoming": [
     { "date": "2026-10-18", "habits": [ { "id": "6f1c…", "name": "Walk", "…": "…", "done": false } ] }
-  ]
+  ],
+  "focus": {
+    "enabled": true,
+    "uri": "perseveo://focus",
+    "session": null,
+    "next": [
+      { "timeBlockId": "3f6c…", "projectId": "9b2d…", "label": "Draft chapter", "project": "Book",
+        "color": 4286336511, "colorHex": "#7C4DFF", "date": "2026-10-17", "start": "09:00", "end": "10:30",
+        "startsAt": "2026-10-17T06:00:00.000Z", "endsAt": "2026-10-17T07:30:00.000Z" }
+    ]
+  }
 }
 ```
 
 | Field | Meaning |
 |---|---|
-| `version` | Schema version. It is bumped only for breaking changes, and new fields may appear at any time. |
+| `version` | Schema version: **2** since the `focus` object (2026-11-30); 1 before. Readers must accept any version and ignore unknown fields (the iOS and Android widgets do; neither checks it). A snapshot rewritten by the background refresh or a widget check-off keeps the version it was read with. |
 | `date` | The local calendar day (`yyyy-MM-dd`) that the habits and `done` flags belong to. If it is **before today** (the app has not run since midnight), show every habit as not done. A check-off still works and rolls the snapshot over. |
 | `generatedAt` | When the snapshot was written (ISO-8601 UTC). Informational only. |
 | `state` | `ok`: signed in with at least one habit due today. `signedOut`: show an **"Open Perseveo"** prompt (tap opens `perseveo://open`). `noHabits`: signed in but nothing is due today; show an "Open Perseveo" prompt too, e.g. "No habits today". An unknown or missing value counts as `signedOut`. |
@@ -70,6 +105,8 @@ key. Check-offs go through the interactive callback (see below).
 | `habits[].toggleUri` | The check-off URI for that habit (see below). |
 | `quote` | Today's quote, or `null` when there is none (not loaded yet, offline with no cache). **Also written when `state` is `signedOut`**: the quote of the day is public (`GET /quotes` without an `Authorization` header), so the Daily quote widget shows it without a session; only Today's habits shows "Open Perseveo". `author` is `null` for anonymous quotes; `attribution` is ready to display ("— Unknown" when anonymous). `day` is the local day it is the quote of (`null` in snapshots written before 2026-10-23); when it is before today the quote is yesterday's and the background refresh fetches a new one. Widgets keep showing it meanwhile. |
 | `upcoming` | The due habits (same shape as `habits`, `done: false`) of the next 7 days after `date`, precomputed by the app from local data (habits, schedules, the completion log). When `date` is before today, a widget shows the entry for today if there is one (Android: `WidgetSnapshot.kt`), so Today's habits rolls over at midnight even before anything rewrote the snapshot. Empty when signed out. "N times per week" habits are computed with the check-ins known when the snapshot was written. |
+
+| `focus` | The Focus widget's data, see [Focus widget](#focus-widget). `null` when signed out, and missing in version 1 snapshots (show the Focus widget's empty state). |
 
 When no snapshot exists yet (the app has never run), treat it as `signedOut`.
 
@@ -80,6 +117,7 @@ When no snapshot exists yet (the app has never run), treat it as `signedOut`.
 | Today's habits | `ro.csm.perseveo.widgets.TodayHabitsWidgetReceiver` | `TodayHabitsWidget` |
 | Daily quote | `ro.csm.perseveo.widgets.DailyQuoteWidgetReceiver` | `DailyQuoteWidget` |
 | Work split | `ro.csm.perseveo.widgets.WorkSplitWidgetReceiver` | `WorkSplitWidget` |
+| Focus | `ro.csm.perseveo.widgets.FocusWidgetReceiver` | `FocusWidget` |
 
 The app calls `HomeWidget.updateWidget` for each pair. A widget that does not
 exist yet is skipped silently. If you rename a class or kind, change
@@ -305,11 +343,19 @@ built on this Mac):
 
 | URI | Effect when it opens the app |
 |---|---|
-| `perseveo://open` | Habits tab (header taps, "Open Perseveo" state) |
-| `perseveo://quotes` | Quotes screen (Daily quote widget tap); signed out, the public quote screen `/quote` |
-| `perseveo://calendar/work-split?date=yyyy-MM-dd` | Calendar tab on the **Work split** view, on the ISO week of `date` (Work split widget: a day or the header). Missing or invalid `date` (strict `yyyy-MM-dd`, e.g. `2026-02-30` is invalid): this week. In-app route: `/calendar?view=workSplit&date=…`. |
-| `perseveo://projects/<projectId>` | The project's details, stacked on the Projects list (Back returns to the list). Work split widget: a session tap. An unknown id shows the screen's "Project not found" state. `perseveo://projects` alone: the Projects list. |
-| `perseveo://widget/toggle?habitId=<id>` | Toggles today's check-in of `<id>` through `HabitService.toggleCompletion`, then shows the Habits tab. Use this as the fallback on iOS < 17. Duplicate deliveries within 3 s are ignored. |
+Release A targets (see [Release A](#release-a-implementation-plan-phase-4)
+above; the paragraph after the table describes the older Habits/Quotes
+stack):
+
+| URI | Effect when it opens the app |
+|---|---|
+| `perseveo://open` | Today tab, `/today` (header taps, "Open Perseveo" state, the retired Daily quote widget) |
+| `perseveo://quotes` | Today tab (the Quotes card and widget are retired) |
+| `perseveo://calendar/work-split?date=yyyy-MM-dd` | Week tab on the work split, on the ISO week of `date` (Work split widget: a day or the header). Missing or invalid `date` (strict `yyyy-MM-dd`, e.g. `2026-02-30` is invalid): this week. In-app route: `/week?date=…`. |
+| `perseveo://projects/<projectId>` | The project's details, stacked on the Goals list (Back returns to the list). Work split widget: a session tap. An unknown id shows the screen's "Project not found" state. `perseveo://projects` alone: the Goals list. |
+| `perseveo://focus` | The focus timer, `/focus` (Focus widget tap): the running or paused session, or its calm empty state. |
+| `perseveo://focus/start?block=<timeBlockId>&date=<yyyy-MM-dd>` | `/focus/start` for that block session (the same target as the start reminder's **Start focus** action). |
+| `perseveo://widget/toggle?habitId=<id>` | Toggles today's check-in of `<id>` through `HabitService.toggleCompletion`, then shows the Today tab. Use this as the fallback on iOS < 17. Duplicate deliveries within 3 s are ignored. |
 
 **Each link is consumed exactly once.** The app maps it to one navigation
 that keeps the Habits tab underneath (`perseveo://quotes` → `/habits/quotes`,
@@ -335,7 +381,7 @@ is not used). Regression test: `test/features/widgets_bridge/widget_deep_link_te
 The `habitId` is URI-encoded (`Uri.encodeQueryComponent`); use the
 `toggleUri` field as given. Both platforms already register the `perseveo`
 scheme (Android intent filters for the hosts `open`, `quotes`, `widget`,
-`calendar` and `projects`, all also in `MainActivity.WIDGET_HOSTS` so a
+`calendar`, `projects` and `focus`, all also in `MainActivity.WIDGET_HOSTS` so a
 replayed link is dropped; `CFBundleURLSchemes` on iOS covers every host).
 
 ## Work split widget
@@ -553,6 +599,98 @@ Android background refresh (`WidgetRefreshWorker`) does not rewrite it (it
 never opens Hive); the next week and month in the snapshot cover
 the time until the app runs again.
 
+## Focus widget
+
+The focus timer on the home screen (implementation plan phase 1, "Timer
+widget"; focus timer contract: [`docs/FOCUS.md`](FOCUS.md)). It reads the
+**`focus` object of `hq_widget_snapshot`** (no separate key: the existing
+bridge, one more field). Tap anywhere: `perseveo://focus` → `/focus`
+(signed out: `perseveo://open`).
+
+### `focus` object
+
+| Field | Meaning |
+|---|---|
+| `enabled` | `FeatureFlags.focusTimer` (on by default in Release A). `false`: `session` is `null` and `next` empty, so the widget shows its empty state ("No next block"). The widget is registered either way. |
+| `uri` | `perseveo://focus`, the tap target. |
+| `session` | The running or paused focus session (`FocusService.active`), or `null`. |
+| `session.label` / `.project` | The block label (else the project name) / the project name, cut to 40 characters. `projectId`, `timeBlockId`, `date` (`yyyy-MM-dd`) and `id` identify it. |
+| `session.color`, `.colorHex` | The project colour, as in the Work split snapshot. |
+| `session.startedAt`, `.plannedEnd` | ISO-8601 UTC instants. **Running: count down to `plannedEnd`.** A resume moves `plannedEnd` (the app rewrites the snapshot on that event). |
+| `session.paused`, `.pausedAt`, `.remainingSeconds` | Paused: `paused: true`, `pausedAt` set, and `remainingSeconds` the **frozen** time left (`plannedEnd − pausedAt`) to show without ticking. Running: `paused: false`, both `null` (a ticking value would rewrite the snapshot on every write). |
+| `next` | At most **5** coming block sessions, soonest first: those of the non-archived projects from today to 7 days ahead whose end is after the write time, without the running session's one, sessions already marked attended and sessions already focused on. A block already in progress is included (it has not ended). |
+| `next[].label`, `.project`, `.color`, `.colorHex` | As for `session`. |
+| `next[].date`, `.start`, `.end` | The session's identity day (`yyyy-MM-dd`; for a session moved by the missed-block sheet, its ORIGINAL day, as used by `perseveo://focus/start`) and its wall-clock `HH:mm` at its current place. Show the day from `startsAt`, which is always where it now takes place. |
+| `next[].startsAt`, `.endsAt` | The same start and end as UTC instants (for countdowns, timeline entries and alarms). |
+
+### Rendering rules (both platforms)
+
+At a moment `now` (the entry date / the render time):
+
+1. Signed out (`state` not `ok`/`noHabits`, or no snapshot): "Open Perseveo".
+2. No `focus`, or `enabled` false: the empty state, **"No next block"**.
+3. A paused `session`: its label, the frozen `remainingSeconds`, "Paused".
+4. A running `session` with `plannedEnd > now`: its label and a live
+   countdown to `plannedEnd`, "Until HH:mm". Past `plannedEnd` the app
+   finishes it on its next run; the widget moves on to rule 5 meanwhile.
+5. The first `next` entry with `endsAt > now`: "Now · Until <end>" when
+   `startsAt <= now`, else "Next block", its label and "Today/Tomorrow/<weekday>
+   · <start>" (medium: also "start – end").
+6. Otherwise the empty state.
+
+The widget re-renders by itself at `plannedEnd`, at each `next` start and
+end, and at local midnight, so it moves along without the app. The project
+name is shown under the label when it differs (like the Work split widget).
+Light and dark follow the system on both platforms; the project colour is
+the accent.
+
+### iOS (`ios/HabitQuestWidgets/FocusWidget.swift`)
+
+Kind `FocusWidget`, `StaticConfiguration`, families **small and medium**,
+in both bundles (iOS 15+). The countdown is `Text(timerInterval:
+now...plannedEnd, countsDown: true)` on iOS 16+ (it stops at 0:00) and
+`Text(plannedEnd, style: .timer)` on iOS 15; it ticks without the app or a
+timeline reload. Timeline: entries now, at the changes above and at the next
+midnight, policy `.atEnd`. Dates are decoded as ISO-8601 with or without
+fractional seconds. The gallery shows a sample running session until the app
+has written a snapshot.
+
+### Android (`widgets/FocusWidget.kt`, `widgets/FocusSnapshot.kt`)
+
+`FocusWidgetReceiver` (Glance, like the other widgets), provider info
+`res/xml/focus_widget_info.xml` (2×2 target, resizable; preview layout
+`widget_focus_preview` and image `widget_focus_preview_image`). The countdown
+is a **`Chronometer` in a RemoteViews** (`res/layout/widget_focus_chronometer.xml`,
+`countDown`, embedded with Glance's `AndroidRemoteViews`): its base is
+`elapsedRealtime() + (plannedEnd − now)`, so it ticks with no update. In
+`onUpdate` the receiver arms home_widget's `HomeWidgetScheduler` for the
+change moments (+1 s) and the next midnights, so the view is replaced at
+`plannedEnd` before the chronometer would go negative. Parsing and the
+rules are pure (`FocusSnapshot.contentAt`, `changesAfter`) and unit-tested in
+`FocusSnapshotTest`.
+
+### When the app rewrites it
+
+The `focus` object is part of the normal snapshot write (`WidgetBridge`),
+so every trigger listed above applies, plus **every `FocusEvent`**
+(`started`, `paused`, `resumed`, `finished`, `abandoned`, `synced`; the bridge
+listens to `FocusService.events` when the flag is on). The bridge refreshes
+only the widgets whose part changed: a focus event redraws the Focus widget
+(`FocusWidgetReceiver` / `FocusWidget`), a check-off the habit and quote
+widgets. While the projects data are still loading it keeps the last
+written `focus`. The Android background refresh and widget check-offs keep
+the `focus` object as they found it.
+
+> **Not yet verified on a device.** Built with `flutter build apk --debug`
+> and `flutter build ios --debug --no-codesign`, tested with `flutter test`
+> (`widget_focus_test.dart`, the "focus widget" group of
+> `widget_bridge_test.dart`) and the Android unit tests; no phone or
+> simulator was used. To check: place the widget, start a focus session in
+> the app (the focus timer is on by default since Release A), leave the
+> app; the countdown must tick, freeze on pause, and switch to the next
+> block at the planned end. The Release A device checks (a separate task)
+> cover this; update this note with their result.
+
 ## Check-off from a widget (interactive, app not opened)
 
 **Mechanism: the home_widget interactive background callback plus a
@@ -607,6 +745,7 @@ conditional import) and on desktop (`widgetStoreProvider` is `null`).
 |---|---|
 | `widget_constants.dart` | Every shared name (keys, group, widget names, URIs). |
 | `widget_snapshot.dart` | Snapshot model, JSON, and the pure `buildWidgetSnapshot`. |
+| `widget_focus.dart` | The `focus` object (Focus widget) and the pure `buildWidgetFocus`. |
 | `widget_toggle_queue.dart` | `recordWidgetToggle` (background) and `applyPendingToggles` (app). |
 | `widget_bridge.dart` | Riverpod wiring: listeners, writes, midnight timer, link handler. |
 | `widget_bridge_bootstrap.dart` | Starts the bridge in `main.dart`, handles resume and the background signal. |
@@ -616,6 +755,8 @@ conditional import) and on desktop (`widgetStoreProvider` is `null`).
 | `android/.../widgets/WidgetRefresh.kt` | WorkManager scheduling (midnight, periodic, catch-up) and the worker that wakes Dart. |
 | `platform_widget_bridge*.dart` | The home_widget calls (io) and the web stub. |
 
-Tests are in `test/features/widgets_bridge/` (Work split:
+Tests are in `test/features/widgets_bridge/` (Focus widget:
+`widget_focus_test.dart` and the "focus widget" group of
+`widget_bridge_test.dart`; Work split:
 `work_split_snapshot_test.dart`, `work_split_links_test.dart`, and the
 "work split snapshot" group of `widget_bridge_test.dart`).

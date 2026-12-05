@@ -5,6 +5,10 @@
 library;
 
 import '../../../core/utils/dates.dart';
+// The payload prefix lives with the tap routing (notification_taps.dart).
+export '../../notifications/notification_taps.dart' show kProjectPayloadPrefix;
+
+import '../../notifications/notification_taps.dart';
 import '../../notifications/reminder_ids.dart';
 import '../../notifications/reminder_request.dart';
 import '../domain/sessions.dart';
@@ -33,11 +37,15 @@ const kDeadlineReminderDays = [3, 1, 0];
 /// Days before a delivery date on which a task reminder fires.
 const kTaskDeliveryReminderDays = 1;
 
-/// Payload prefix, so a tap handler can tell projects from habits
-/// (`ReminderRequest.habitId` is the payload).
-const kProjectPayloadPrefix = 'project:';
+/// The lead reminder fires this long before a session starts.
+const kWorkSplitLeadTime = Duration(minutes: 15);
 
-enum ProjectNotificationKind { workSplit, deadline, taskDelivery }
+enum ProjectNotificationKind {
+  workSplit,
+  workSplitLead,
+  deadline,
+  taskDelivery,
+}
 
 /// Notification id for a stable [key] (e.g. `split|<timeBlockId>|2026-11-20`):
 /// `kProjectNotificationIdBase + fnv1a(key) & 0x3FFFFFFF`, i.e. always in
@@ -60,6 +68,15 @@ class ProjectNotification {
   final String title;
   final String body;
 
+  /// The notification payload (see `notificationTapLocation`):
+  /// `project:<projectId>`, or `project:<projectId>|<timeBlockId>|<date>`
+  /// for a session start with the focus timer on.
+  final String payload;
+
+  /// `kStartFocusCategory` when the notification carries the "Start
+  /// focus" action.
+  final String? category;
+
   const ProjectNotification({
     required this.kind,
     required this.key,
@@ -67,18 +84,21 @@ class ProjectNotification {
     required this.fireAt,
     required this.title,
     required this.body,
+    required this.payload,
+    this.category,
   });
 
   int get id => projectNotificationId(key);
 
   ReminderRequest toRequest() => ReminderRequest(
     id: id,
-    habitId: '$kProjectPayloadPrefix$projectId',
+    habitId: payload,
     slot: 0,
     title: title,
     body: body,
     repeat: ReminderRepeat.once,
     firstFire: fireAt,
+    category: category,
   );
 
   @override
@@ -92,6 +112,11 @@ class ProjectNotification {
 /// * Work split: at each session's start of every project time block
 ///   (open-ended ones included; sessions already marked attended are
 ///   skipped).
+/// * With [focusTimer] (`FeatureFlags.focusTimer`): the session start
+///   carries the "Start focus" action and a `project:<id>|<block>|<date>`
+///   payload, and a lead reminder fires [kWorkSplitLeadTime] before each
+///   session (toggle `workSplitLeads`). Without it, the work split
+///   reminders are exactly the pre-focus ones.
 /// * Deadline: 3 days before, 1 day before and on the deadline day, at
 ///   09:00.
 /// * Task delivery: the day before the delivery date, at 09:00.
@@ -103,6 +128,7 @@ List<ProjectNotification> planProjectNotifications(
   required ProjectNotificationSettings settings,
   Duration window = kProjectNotificationWindow,
   int cap = kProjectNotificationCap,
+  bool focusTimer = false,
 }) {
   final until = now.add(window);
   bool inWindow(DateTime t) => t.isAfter(now) && !t.isAfter(until);
@@ -121,33 +147,58 @@ List<ProjectNotification> planProjectNotifications(
     return p != null && !p.archived;
   }
 
-  if (settings.workSplits) {
+  final leads = focusTimer && settings.workSplitLeads;
+  if (settings.workSplits || leads) {
     final sessions = sessionsInRange(
       data,
       from: dateOnly(now),
-      to: dateOnly(until),
+      // A lead can fire in the window for a session just after it.
+      to: dateOnly(until.add(kWorkSplitLeadTime)),
       includeArchivedProjects: false,
     );
     for (final s in sessions) {
-      if (s.attended || !inWindow(s.start)) continue;
+      if (s.attended) continue;
       final project = data.project(s.projectId)!;
-      final key = 'split|${s.key}';
-      final seed = stableHash(key);
       final values = {
         'project': project.name,
         'block': s.label ?? project.name,
         'time': '${s.startTime}',
       };
-      out.add(
-        ProjectNotification(
-          kind: ProjectNotificationKind.workSplit,
-          key: key,
-          projectId: project.id,
-          fireAt: s.start,
-          title: fill(pick(kWorkSplitTitles, seed), values),
-          body: fill(pick(kWorkSplitBodies, seed >> 3), values),
-        ),
-      );
+      final plainPayload = '$kProjectPayloadPrefix${project.id}';
+      if (settings.workSplits && inWindow(s.start)) {
+        final key = 'split|${s.key}';
+        final seed = stableHash(key);
+        out.add(
+          ProjectNotification(
+            kind: ProjectNotificationKind.workSplit,
+            key: key,
+            projectId: project.id,
+            fireAt: s.start,
+            title: fill(pick(kWorkSplitTitles, seed), values),
+            body: fill(pick(kWorkSplitBodies, seed >> 3), values),
+            payload: focusTimer
+                ? sessionStartPayload(project.id, s.timeBlockId, s.originalDate)
+                : plainPayload,
+            category: focusTimer ? kStartFocusCategory : null,
+          ),
+        );
+      }
+      final leadAt = s.start.subtract(kWorkSplitLeadTime);
+      if (leads && inWindow(leadAt)) {
+        final key = 'lead|${s.key}';
+        final seed = stableHash(key);
+        out.add(
+          ProjectNotification(
+            kind: ProjectNotificationKind.workSplitLead,
+            key: key,
+            projectId: project.id,
+            fireAt: leadAt,
+            title: fill(pick(kWorkSplitLeadTitles, seed), values),
+            body: fill(pick(kWorkSplitLeadBodies, seed >> 3), values),
+            payload: plainPayload,
+          ),
+        );
+      }
     }
   }
 
@@ -169,6 +220,7 @@ List<ProjectNotification> planProjectNotifications(
             fireAt: at,
             title: fill(pick(kDeadlineTitles[daysBefore]!, seed), values),
             body: fill(pick(kDeadlineBodies, seed >> 3), values),
+            payload: '$kProjectPayloadPrefix${project.id}',
           ),
         );
       }
@@ -200,6 +252,7 @@ List<ProjectNotification> planProjectNotifications(
           fireAt: at,
           title: fill(pick(kTaskDeliveryTitles, seed), values),
           body: fill(pick(kTaskDeliveryBodies, seed >> 3), values),
+          payload: '$kProjectPayloadPrefix${project.id}',
         ),
       );
     }

@@ -28,16 +28,16 @@ void main() {
   group('widgetDeepLinkLocation', () {
     test('calendar work split with a date', () {
       expect(loc('perseveo://calendar/work-split?date=2026-12-09'),
-          '/calendar?view=workSplit&date=2026-12-09');
+          '/week?date=2026-12-09');
       expect(loc(WidgetConstants.workSplitUri('2027-01-01')),
-          AppRoutes.calendarWorkSplit('2027-01-01'));
+          AppRoutes.weekOf('2027-01-01'));
     });
 
     test('calendar work split without or with a bad date: today', () {
-      expect(loc('perseveo://calendar/work-split'), '/calendar?view=workSplit');
+      expect(loc('perseveo://calendar/work-split'), '/week');
       for (final bad in ['2026-02-30', '2026-1-5', 'tomorrow', '']) {
         expect(loc('perseveo://calendar/work-split?date=$bad'),
-            '/calendar?view=workSplit',
+            '/week',
             reason: bad);
       }
     });
@@ -50,7 +50,7 @@ void main() {
     });
 
     test('in-app locations are not widget links', () {
-      expect(loc('/calendar?view=workSplit&date=2026-12-09'), isNull);
+      expect(loc('/week?date=2026-12-09'), isNull);
       expect(loc('/projects/abc'), isNull);
       expect(loc('https://example.com/projects/abc'), isNull);
     });
@@ -63,8 +63,8 @@ void main() {
   });
 
   group('in the app', () {
-    testWidgets('the work split link opens the Calendar on the Work split '
-        'week of the date', (tester) async {
+    testWidgets('the work split link opens the Week tab on the week of the '
+        'date', (tester) async {
       final c = await pumpHabitQuestApp(
         tester,
         clock: () => DateTime(2026, 11, 29, 9),
@@ -74,7 +74,7 @@ void main() {
           tester, WidgetConstants.workSplitUri('2026-12-09'));
       expect(find.byType(CalendarScreen), findsOneWidget);
       expect(find.byType(WorkSplitView), findsOneWidget);
-      expect(router.state.uri.path, AppRoutes.calendar);
+      expect(router.state.uri.path, AppRoutes.week);
       expect(
         tester.widget<Text>(find.byKey(const ValueKey('work-split-week-title')))
             .data,

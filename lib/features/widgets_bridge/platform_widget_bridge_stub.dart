@@ -10,5 +10,4 @@ Future<void> initPlatformWidgets() async {}
 void Function() listenForWidgetSignals(
   void Function() onSignal, {
   void Function()? onRefresh,
-}) =>
-    () {};
+}) => () {};

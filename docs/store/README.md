@@ -12,7 +12,17 @@ Replace `{{DEVELOPER_NAME}}` and `{{CONTACT_EMAIL}}` before pasting anything.
 | [app-store-privacy.md](app-store-privacy.md) | App Store Connect → App Privacy |
 | [content-rating.md](content-rating.md) | Play IARC questionnaire, Target audience; App Store age rating |
 | [export-compliance.md](export-compliance.md) | TestFlight export compliance / `ITSAppUsesNonExemptEncryption` |
+| [screenshot-captions.md](screenshot-captions.md) | Caption proposals for the Release A screenshot set (both stores) |
 
-The privacy policy draft is [`confirm-pages/privacy.html`](../../confirm-pages/privacy.html).
+**Release A** (local main d94aea2) is what these drafts describe: a planner
+for finishing one goal (guided setup, block reminders with "Start focus",
+focus timer, Today / Week / Goals, the "plans change" sheet, habits linked
+to goals, Export my plan). No purchases and no AI; the free version shows
+AdMob ads. Don't present a paid plan or AI as available; the only Pro
+mention is the setup's "Coming with Pro" card (no price).
+
+The privacy policy draft is [`confirm-pages/privacy.html`](../../confirm-pages/privacy.html)
+(**not published**; publishing is a separate, approved step in the release
+checklist).
 Keep these files in step with it when the app's data use changes (new SDK,
 new synced field, analytics, etc.).

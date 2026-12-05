@@ -6,15 +6,19 @@ import 'ad_placement.dart';
 import 'ad_service.dart';
 
 /// An ad in [placement], provided by [adServiceProvider]. Renders nothing
-/// on web, in tests (unless faked) and whenever no ad is available.
+/// when ads are not visible for this account or build
+/// ([adsVisibleProvider]), on web, in tests (unless faked) and whenever no
+/// ad is available.
 class AdSlot extends ConsumerWidget {
   final AdPlacement placement;
 
   const AdSlot({super.key, required this.placement});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) =>
-      ref.watch(adServiceProvider).buildAd(context, placement);
+  Widget build(BuildContext context, WidgetRef ref) {
+    if (!ref.watch(adsVisibleProvider)) return const SizedBox.shrink();
+    return ref.watch(adServiceProvider).buildAd(context, placement);
+  }
 }
 
 /// The look shared by every visible ad: about 85% of a habit card's width

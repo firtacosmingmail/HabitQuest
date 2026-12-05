@@ -38,6 +38,8 @@ void main() {
       ),
       clock: clock,
       initialLocation: '/projects/p1',
+      // The 4-step wizard with consistent actions (goal habits off).
+      overrides: [flagsOffOverride],
     );
     service = c.read(projectServiceProvider);
     await tester.tap(key('new-goal-fab'));

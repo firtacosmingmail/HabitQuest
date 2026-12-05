@@ -27,6 +27,15 @@ class ProjectNotificationsController {
   final Stream<Object?> _triggers;
   final DateTime Function() _now;
 
+  /// `FeatureFlags.focusTimer`: the lead reminder and "Start focus".
+  final bool focusTimer;
+
+  /// `true` once the onboarding wizard asked for notification permission
+  /// (granted or not): then this controller never asks on its own.
+  /// Accounts that did not go through the wizard keep the old path (ask
+  /// when the first reminder is scheduled).
+  final bool Function() _permissionHandled;
+
   StreamSubscription<Object?>? _subscription;
   Future<void> _queue = Future.value();
   bool _started = false;
@@ -44,7 +53,10 @@ class ProjectNotificationsController {
     required ProjectNotificationSettings Function() settings,
     required Stream<Object?> triggers,
     required DateTime Function() now,
-  }) : _data = data,
+    this.focusTimer = false,
+    bool Function()? permissionHandled,
+  }) : _permissionHandled = permissionHandled ?? _never,
+       _data = data,
        _settings = settings,
        _triggers = triggers,
        _now = now;
@@ -77,6 +89,7 @@ class ProjectNotificationsController {
       _data(),
       now: _now(),
       settings: _settings(),
+      focusTimer: focusTimer,
     );
     final plannedIds = {for (final n in planned) n.id};
     final pending = (await scheduler.pendingIds()).where(
@@ -91,8 +104,10 @@ class ProjectNotificationsController {
     _scheduled = plannedIds;
   }
 
+  static bool _never() => false;
+
   Future<void> _ensurePermission() async {
-    if (_permissionRequested) return;
+    if (_permissionRequested || _permissionHandled()) return;
     _permissionRequested = true;
     await scheduler.requestPermission();
   }

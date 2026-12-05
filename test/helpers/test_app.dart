@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:habit_quest/app.dart';
 import 'package:habit_quest/core/config/backend_config.dart';
+import 'package:habit_quest/core/config/feature_flags.dart';
 import 'package:habit_quest/core/router/app_router.dart';
 import 'package:habit_quest/core/theme/app_theme.dart';
 import 'package:habit_quest/data/remote/fake_auth_api.dart';
@@ -32,6 +33,14 @@ final backendConfigOverride = backendConfigProvider.overrideWithValue(
     supabaseUrl: BackendConfig.defaultSupabaseUrl,
     anonKey: 'test-anon-key',
   ),
+);
+
+/// Every feature flag off: the pre-Release-A behaviour (consistent actions
+/// instead of goal habits, no focus timer, no wizard...), still reachable
+/// with `FF_*=false` defines. Tests of that path pass this in `overrides`;
+/// without it a test gets the shipped defaults (`FeatureFlags.releaseA`).
+final flagsOffOverride = featureFlagsProvider.overrideWithValue(
+  FeatureFlags.off,
 );
 
 /// Overrides that start the app signed in as [session] (no storage read,

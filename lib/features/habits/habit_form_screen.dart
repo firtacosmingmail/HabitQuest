@@ -13,6 +13,10 @@ import '../../core/widgets/message_view.dart';
 import '../../data/models/habit.dart';
 import '../../data/models/habit_schedule.dart';
 import '../../domain/providers.dart';
+import '../goal_habits/goal_habits.dart';
+import '../goal_habits/goal_habits_providers.dart';
+import '../projects/projects_providers.dart';
+import 'habit_draft.dart';
 import 'widgets/emoji_picker.dart';
 import 'widgets/habit_card.dart';
 import 'widgets/habit_color_picker.dart';
@@ -20,12 +24,41 @@ import 'widgets/schedule_picker.dart';
 
 /// Create (`/habits/new`, [habitId] == null) or edit (`/habits/:id/edit`)
 /// a habit.
+///
+/// With `FeatureFlags.goalHabits` on, the form also links the habit to a
+/// goal (or to none: "Not linked to a goal"); [goalId] pre-fills it for a
+/// new habit (`/habits/new?goal=<id>`, the goal editor's "Add a habit").
+/// [HabitFormScreen.draft] is the same form for the new-goal wizard: it
+/// saves nothing and pops a [HabitDraft] (the goal does not exist yet).
 class HabitFormScreen extends ConsumerStatefulWidget {
   final String? habitId;
 
-  const HabitFormScreen({super.key, this.habitId});
+  /// Goal pre-filled for a new habit (ignored when editing).
+  final String? goalId;
 
-  bool get isEditing => habitId != null;
+  /// Draft mode (wizard): pops a [HabitDraft] instead of saving.
+  final bool isDraft;
+
+  /// Draft mode: the draft being edited, if any.
+  final HabitDraft? initialDraft;
+
+  /// Draft mode: the title of the goal being created (shown, not editable).
+  final String? draftGoalTitle;
+
+  const HabitFormScreen({super.key, this.habitId, this.goalId})
+      : isDraft = false,
+        initialDraft = null,
+        draftGoalTitle = null;
+
+  const HabitFormScreen.draft({
+    super.key,
+    this.initialDraft,
+    this.draftGoalTitle,
+  })  : habitId = null,
+        goalId = null,
+        isDraft = true;
+
+  bool get isEditing => habitId != null || initialDraft != null;
 
   @override
   ConsumerState<HabitFormScreen> createState() => _HabitFormScreenState();
@@ -41,12 +74,23 @@ class _HabitFormScreenState extends ConsumerState<HabitFormScreen> {
   HabitSchedule? _schedule = const DailySchedule();
   late DateTime _startDate;
   ReminderTime? _reminder;
+  String? _goalId;
   bool _saving = false;
 
   @override
   void initState() {
     super.initState();
     _startDate = ref.read(todayProvider);
+    _goalId = widget.goalId;
+    final draft = widget.initialDraft;
+    if (draft != null) {
+      _nameController.text = draft.name;
+      _emoji = draft.emoji;
+      _colorValue = draft.colorValue;
+      _schedule = draft.schedule;
+      _startDate = draft.startDate;
+      _reminder = draft.reminderTime;
+    }
     final id = widget.habitId;
     if (id != null) {
       final habit = ref.read(habitRepositoryProvider).getHabit(id);
@@ -58,6 +102,7 @@ class _HabitFormScreenState extends ConsumerState<HabitFormScreen> {
         _schedule = habit.schedule;
         _startDate = habit.startDate;
         _reminder = habit.reminderTime;
+        _goalId = habit.goalId;
       }
     }
     _nameController.addListener(() => setState(() {}));
@@ -72,7 +117,10 @@ class _HabitFormScreenState extends ConsumerState<HabitFormScreen> {
   String? _validateName(String? value) {
     final name = (value ?? '').trim();
     if (name.isEmpty) return 'Give your habit a name';
-    if (name.length > HabitDefaults.maxNameLength) {
+    // A longer name made from a goal's consistent action stays valid until
+    // it is changed.
+    if (name.length > HabitDefaults.maxNameLength &&
+        name != _original?.name) {
       return 'Keep it under ${HabitDefaults.maxNameLength} characters';
     }
     return null;
@@ -95,9 +143,20 @@ class _HabitFormScreenState extends ConsumerState<HabitFormScreen> {
       }
       return;
     }
+    final name = _nameController.text.trim();
+    if (widget.isDraft) {
+      Navigator.of(context).pop(HabitDraft(
+        name: name,
+        emoji: _emoji,
+        colorValue: _colorValue,
+        schedule: schedule,
+        reminderTime: _reminder,
+        startDate: _startDate,
+      ));
+      return;
+    }
     setState(() => _saving = true);
     final service = ref.read(habitServiceProvider);
-    final name = _nameController.text.trim();
     try {
       final original = _original;
       if (original == null) {
@@ -108,6 +167,7 @@ class _HabitFormScreenState extends ConsumerState<HabitFormScreen> {
           schedule: schedule,
           reminderTime: _reminder,
           startDate: _startDate,
+          goalId: _goalId,
         );
       } else {
         await service.updateHabit(
@@ -119,6 +179,7 @@ class _HabitFormScreenState extends ConsumerState<HabitFormScreen> {
             startDate: _startDate,
             reminderTime: _reminder,
             clearReminderTime: _reminder == null,
+            goalId: () => _goalId,
           ),
         );
       }
@@ -229,7 +290,7 @@ class _HabitFormScreenState extends ConsumerState<HabitFormScreen> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final missing = widget.isEditing && _original == null;
+    final missing = widget.habitId != null && _original == null;
     if (missing) {
       return Scaffold(
         appBar: AppBar(title: const Text('Edit habit')),
@@ -248,10 +309,15 @@ class _HabitFormScreenState extends ConsumerState<HabitFormScreen> {
     }
     final original = _original;
     final accent = HabitPalette.fromValue(_colorValue);
+    final showGoal = widget.isDraft || ref.watch(goalHabitsEnabledProvider);
 
     return Scaffold(
       appBar: AppBar(
-        title: Text(widget.isEditing ? 'Edit habit' : 'New habit'),
+        title: Text(
+          widget.isDraft
+              ? 'Habit for this goal'
+              : (widget.isEditing ? 'Edit habit' : 'New habit'),
+        ),
         actions: [
           if (original != null) ...[
             IconButton(
@@ -303,6 +369,24 @@ class _HabitFormScreenState extends ConsumerState<HabitFormScreen> {
                   textInputAction: TextInputAction.done,
                 ),
               ),
+              if (showGoal)
+                _Section(
+                  label: 'Goal',
+                  child: widget.isDraft
+                      ? _TileButton(
+                          key: const ValueKey('habit-goal-fixed'),
+                          icon: Icons.flag_rounded,
+                          text: widget.draftGoalTitle?.trim().isNotEmpty ==
+                                  true
+                              ? widget.draftGoalTitle!.trim()
+                              : 'The new goal',
+                          onTap: () {},
+                        )
+                      : _GoalPicker(
+                          value: _goalId,
+                          onChanged: (v) => setState(() => _goalId = v),
+                        ),
+                ),
               _Section(
                 label: 'Icon',
                 child: EmojiPicker(
@@ -381,10 +465,57 @@ class _HabitFormScreenState extends ConsumerState<HabitFormScreen> {
                   ? Icons.check_rounded
                   : Icons.auto_awesome_rounded,
             ),
-            label: Text(widget.isEditing ? 'Save changes' : 'Create habit'),
+            label: Text(
+              widget.isDraft
+                  ? (widget.isEditing ? 'Save habit' : 'Add habit')
+                  : (widget.isEditing ? 'Save changes' : 'Create habit'),
+            ),
           ),
         ),
       ),
+    );
+  }
+}
+
+/// The goal a habit serves, or "Not linked to a goal". Lists the goals of
+/// every project; a linked goal that is not on this device (yet) is kept
+/// and shown as such, so saving never drops the link by accident.
+class _GoalPicker extends ConsumerWidget {
+  final String? value;
+  final ValueChanged<String?> onChanged;
+
+  const _GoalPicker({required this.value, required this.onChanged});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final data = ref.watch(projectsDataProvider).value;
+    final goals = data?.goals ?? const [];
+    final known = value == null || goals.any((g) => g.id == value);
+    return DropdownButtonFormField<String?>(
+      key: const ValueKey('habit-goal'),
+      initialValue: value,
+      isExpanded: true,
+      decoration: const InputDecoration(prefixIcon: Icon(Icons.flag_rounded)),
+      items: [
+        const DropdownMenuItem<String?>(
+          value: null,
+          child: Text(notLinkedGroupTitle),
+        ),
+        for (final g in goals)
+          DropdownMenuItem<String?>(
+            value: g.id,
+            child: Text(
+              [g.title, ?data?.project(g.projectId)?.name].join(' · '),
+              overflow: TextOverflow.ellipsis,
+            ),
+          ),
+        if (!known)
+          DropdownMenuItem<String?>(
+            value: value,
+            child: const Text('A goal not on this device yet'),
+          ),
+      ],
+      onChanged: onChanged,
     );
   }
 }

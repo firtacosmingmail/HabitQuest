@@ -1,7 +1,13 @@
 # features/game
 
-Owned by the **game engine** task (pure Dart logic, no UI) and the **game UI**
-task (celebration overlays). Persisted in its own hive_ce box `game`.
+Pure Dart logic, persisted in its own hive_ce box `game` and synced.
+
+**The game UI is hidden** (implementation plan phase 4, option 1): no levels,
+titles, XP floats, confetti, achievement toasts or Quest tab. The engine still
+starts at launch (`app.dart`) and keeps the XP ledger and achievements up to
+date and synced, so the layer can come back later without losing history.
+The only remaining game asset in the UI is the mascot (`ui/mascot.dart`) on
+the splash and login screens.
 
 ## Public API
 

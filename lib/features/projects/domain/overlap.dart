@@ -22,6 +22,7 @@ import '../../../core/utils/dates.dart';
 import '../models/clock_time.dart';
 import '../models/project.dart';
 import '../models/projects_data.dart';
+import '../models/session.dart';
 import '../models/time_block.dart';
 
 /// Another time block that clashes with a candidate block.
@@ -241,4 +242,47 @@ String ordinal(int n) {
     3 => '${n}rd',
     _ => '${n}th',
   };
+}
+
+// Single sessions (moves) -----------------------------------------------------
+
+/// The sessions in [sessions] taking place on [date] whose times intersect
+/// `[start, end)` (touching ends do not), except the one whose
+/// `Session.key` is [exceptKey] (the session being moved). Used to check a
+/// session move (`ProjectService.moveSession`) and to find free slots.
+List<Session> findSessionClashes({
+  required DateTime date,
+  required ClockTime start,
+  required ClockTime end,
+  required Iterable<Session> sessions,
+  String? exceptKey,
+}) {
+  final day = dateOnly(date);
+  return [
+    for (final s in sessions)
+      if (s.key != exceptKey &&
+          s.date == day &&
+          timesOverlap(start, end, s.startTime, s.endTime))
+        s,
+  ];
+}
+
+/// Thrown by `ProjectService.moveSession` when the new time overlaps
+/// another session. Nothing is saved.
+class SessionOverlapException implements Exception {
+  /// The new day and times that were asked for.
+  final DateTime date;
+  final ClockTime start;
+  final ClockTime end;
+
+  /// The sessions already there.
+  final List<Session> clashes;
+
+  const SessionOverlapException(this.date, this.start, this.end, this.clashes);
+
+  String get message => '${dateKey(date)} $start–$end overlaps '
+      '${clashes.map((s) => '${s.label ?? 'a block'} ${s.startTime}–${s.endTime}').join(', ')}';
+
+  @override
+  String toString() => 'SessionOverlapException: $message';
 }

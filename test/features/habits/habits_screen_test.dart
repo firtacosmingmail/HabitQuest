@@ -16,7 +16,7 @@ void main() {
   testWidgets('empty state offers to create the first habit', (tester) async {
     await pumpHabitQuestApp(tester, clock: clock);
 
-    expect(find.text('Good morning ☀️'), findsOneWidget);
+    expect(find.text('All habits'), findsOneWidget);
     expect(find.text('🌱'), findsOneWidget);
     expect(find.text('Your quest begins here'), findsOneWidget);
     expect(find.byKey(const ValueKey('new-habit-fab')), findsNothing);
@@ -40,9 +40,10 @@ void main() {
     );
     await pumpHabitQuestApp(tester, repository: repo, clock: clock);
 
-    expect(find.text('Today'), findsOneWidget);
+    final list = find.byKey(const ValueKey('all-habits-list'));
+    expect(find.descendant(of: list, matching: find.text('Today')),
+        findsOneWidget);
     expect(find.text('Other habits'), findsOneWidget);
-    expect(find.text('0/1 done'), findsOneWidget);
     expect(find.byKey(const ValueKey('checkin-daily')), findsOneWidget);
     expect(find.byKey(const ValueKey('checkin-tue')), findsNothing);
     expect(find.text('Tue · Thu'), findsOneWidget);
@@ -66,7 +67,13 @@ void main() {
         'h1': [d(2026, 1, 3), d(2026, 1, 4)],
       },
     );
-    await pumpHabitQuestApp(tester, repository: repo, clock: clock);
+    // On Today, the habit's home.
+    await pumpHabitQuestApp(
+      tester,
+      repository: repo,
+      clock: clock,
+      initialLocation: '/today',
+    );
 
     expect(find.text('2 days'), findsOneWidget);
     expect(find.text('0/1 done'), findsOneWidget);
@@ -76,7 +83,6 @@ void main() {
     expect(repo.getCompletions().isCompleted('h1', d(2026, 1, 5)), isTrue);
     expect(find.text('1/1 done'), findsOneWidget);
     expect(find.text('3 days'), findsOneWidget);
-    expect(find.textContaining('Perfect day'), findsOneWidget);
 
     await tester.tap(find.byKey(const ValueKey('checkin-h1')));
     await tester.pumpAndSettle();

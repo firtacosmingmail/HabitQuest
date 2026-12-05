@@ -1,8 +1,8 @@
 # features/notifications — reminder notifications
 
 Schedules a reminder for every active habit with a `reminderTime`, matching
-its schedule, with fun rotating messages (`reminder_messages.dart`, 8
-templates such as "🔥 Keep your streak alive: {emoji} {name}!").
+its schedule, with calm rotating messages (`reminder_messages.dart`, 6
+templates such as "Time for {emoji} {name}"; no streak, quest or XP wording).
 
 ## How it works
 
@@ -46,6 +46,15 @@ same instance on Android / iOS; a no-op on web). Its ids live in
 range (`isHabitReminderId`), and the Projects controller only in its own.
 `NotificationsBootstrap` starts it after the habit reminders and re-plans it
 on resume and on sign-in / sign-out. See the README "Projects notifications".
+
+## Taps
+
+`notification_taps.dart` is the one place that reads payloads
+(`notificationTapLocation`). `MobileNotificationScheduler` reports taps and
+action taps (also the one that launched the app) to `NotificationTapHub`
+(`notificationTapsProvider`); `NotificationsBootstrap` routes them when
+`FeatureFlags.focusTimer` is on. `ExactAlarmAccess` (mobile scheduler, fake)
+backs the Settings "Alarms & reminders" row (`exactAlarmsAllowedProvider`).
 
 ## Platform behaviour
 

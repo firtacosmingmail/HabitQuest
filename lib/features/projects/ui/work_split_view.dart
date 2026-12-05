@@ -4,20 +4,26 @@
 /// details (filtered with [WorkSplitView.projectId]).
 library;
 
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 
+import '../../../core/config/feature_flags.dart';
 import '../../../core/router/app_routes.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/utils/dates.dart';
 import '../../../domain/providers.dart';
+import '../../focus/focus_providers.dart';
+import '../domain/missed_block.dart';
 import '../domain/sessions.dart';
 import '../models/projects_data.dart';
 import '../models/session.dart';
 import '../models/goal.dart';
 import '../projects_providers.dart';
+import 'missed_block_sheet.dart';
 import 'widgets/project_widgets.dart';
 import '../../habits/widgets/check_in_button.dart';
 
@@ -476,7 +482,9 @@ class _Geometry {
 
   const _Geometry(this.span, this.hourHeight);
 
-  double y(int minutes) => (minutes / 60 - span.start) * hourHeight;
+  double y(int minutes) => yAt(minutes.toDouble());
+
+  double yAt(double minutes) => (minutes / 60 - span.start) * hourHeight;
 
   /// The whole hours on or inside the range.
   Iterable<int> get hours sync* {
@@ -805,10 +813,12 @@ class _DayColumn extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    final lanes = assignLanes(sessions);
-    final laneCount = lanes.isEmpty
-        ? 1
-        : lanes.values.reduce((a, b) => a > b ? a : b) + 1;
+    final lanes = assignLanes(
+      sessions,
+      minMinutes: geometry.hourHeight <= 0
+          ? 0
+          : kSessionBlockMinHeight / geometry.hourHeight * 60,
+    );
     return DecoratedBox(
       decoration: BoxDecoration(
         color: isToday ? scheme.primary.withValues(alpha: 0.05) : null,
@@ -818,7 +828,6 @@ class _DayColumn extends StatelessWidget {
       ),
       child: LayoutBuilder(
         builder: (context, constraints) {
-          final laneWidth = constraints.maxWidth / laneCount;
           return Stack(
             children: [
               for (final h in geometry.hours)
@@ -832,15 +841,14 @@ class _DayColumn extends StatelessWidget {
                     color: scheme.outlineVariant.withValues(alpha: 0.6),
                   ),
                 ),
-              for (final s in sessions)
+              for (final (s, l) in [
+                for (final s in sessions) (s, lanes[s.key]!),
+              ])
                 Positioned(
-                  top: _y(s.startTime.minutesOfDay),
-                  height:
-                      (_y(s.endTime.minutesOfDay) -
-                              _y(s.startTime.minutesOfDay))
-                          .clamp(18.0, double.infinity),
-                  left: lanes[s.key]! * laneWidth + 1,
-                  width: laneWidth - 2,
+                  top: geometry.yAt(l.start),
+                  height: geometry.yAt(l.end) - geometry.yAt(l.start),
+                  left: l.lane * constraints.maxWidth / l.lanes + 1,
+                  width: constraints.maxWidth / l.lanes - 2,
                   child: SessionBlock(
                     session: s,
                     title:
@@ -870,22 +878,79 @@ class _DayColumn extends StatelessWidget {
   double _y(int minutes) => geometry.y(minutes);
 }
 
-/// Side-by-side lanes for overlapping sessions of one day (a lane index
-/// per `Session.key`). The overlap rule keeps active blocks apart, but
-/// merged data from two devices may still overlap.
-Map<String, int> assignLanes(List<Session> daySessions) {
+/// The smallest drawn height of a block, so a short one stays tappable.
+const kSessionBlockMinHeight = 18.0;
+
+/// Where a session is drawn in its day column, in minutes of the day, and
+/// its side-by-side lane.
+@immutable
+class SessionLane {
+  /// Drawn span: at least the minimum height long, moved up when that
+  /// would run past the end of the grid.
+  final double start;
+  final double end;
+
+  /// Lane index, and the number of lanes in its group of sessions that
+  /// touch each other when drawn (the lane width divides by it).
+  final int lane;
+  final int lanes;
+
+  const SessionLane(this.start, this.end, this.lane, this.lanes);
+
+  @override
+  String toString() => 'SessionLane($start–$end, $lane/$lanes)';
+}
+
+/// Side-by-side lanes for the sessions of one day, keyed by `Session.key`.
+///
+/// Lanes follow the DRAWN spans, not only the real times: a block shorter
+/// than [minMinutes] is drawn [minMinutes] long (the minimum tappable
+/// height), so short sessions next to each other (e.g. 23:40–23:45 and
+/// 23:45–23:50) would otherwise be drawn on top of each other. A drawn
+/// span never ends after [gridEnd] (it moves up instead). Sessions that
+/// don't touch keep the full column width.
+///
+/// The overlap rule keeps active blocks apart, but merged data from two
+/// devices may still overlap; those go side by side too.
+Map<String, SessionLane> assignLanes(
+  List<Session> daySessions, {
+  double minMinutes = 0,
+  double gridEnd = 24 * 60,
+}) {
   final sorted = [...daySessions]..sort(compareSessions);
-  final laneEnds = <int>[];
-  final out = <String, int>{};
+  final out = <String, SessionLane>{};
+  final group = <(String, double, double, int)>[];
+  final laneEnds = <double>[];
+  var groupEnd = double.negativeInfinity;
+
+  void closeGroup() {
+    for (final (key, start, end, lane) in group) {
+      out[key] = SessionLane(start, end, lane, laneEnds.length);
+    }
+    group.clear();
+    laneEnds.clear();
+  }
+
   for (final s in sorted) {
-    var lane = laneEnds.indexWhere((end) => end <= s.startTime.minutesOfDay);
+    final realStart = s.startTime.minutesOfDay.toDouble();
+    final realLength = s.endTime.minutesOfDay - realStart;
+    final length = math.max(realLength, minMinutes);
+    final start = math.max(0.0, math.min(realStart, gridEnd - length));
+    final end = start + length;
+    // groupEnd is the latest drawn end so far: nothing drawn before
+    // reaches this block, so a new group (full width again) starts.
+    if (start >= groupEnd) closeGroup();
+    var lane = laneEnds.indexWhere((e) => e <= start);
     if (lane == -1) {
       lane = laneEnds.length;
-      laneEnds.add(0);
+      laneEnds.add(end);
+    } else {
+      laneEnds[lane] = end;
     }
-    laneEnds[lane] = s.endTime.minutesOfDay;
-    out[s.key] = lane;
+    groupEnd = math.max(groupEnd, end);
+    group.add((s.key, start, end, lane));
   }
+  closeGroup();
   return out;
 }
 
@@ -988,7 +1053,7 @@ Future<void> showSessionSheet(
   isScrollControlled: true,
   builder: (_) => _SessionSheet(
     timeBlockId: session.timeBlockId,
-    date: session.date,
+    date: session.originalDate,
     fallback: session,
     canAttend: canAttend,
   ),
@@ -996,6 +1061,9 @@ Future<void> showSessionSheet(
 
 class _SessionSheet extends ConsumerWidget {
   final String timeBlockId;
+
+  /// The session's identity (original) day; [fallback] has the day it
+  /// takes place.
   final DateTime date;
   final Session fallback;
   final bool canAttend;
@@ -1063,7 +1131,7 @@ class _SessionSheet extends ConsumerWidget {
                 ),
                 const SizedBox(width: 6),
                 Text(
-                  '${longDate(date)} · '
+                  '${longDate(fallback.date)} · '
                   '${fallback.startTime}–${fallback.endTime}',
                   style: theme.textTheme.bodyLarge,
                 ),
@@ -1101,6 +1169,22 @@ class _SessionSheet extends ConsumerWidget {
                   color: theme.colorScheme.onSurfaceVariant,
                 ),
               ),
+            if (_slippedBy(ref, attended)) ...[
+              const SizedBox(height: 12),
+              OutlinedButton.icon(
+                key: const ValueKey('session-sheet-plans-changed'),
+                onPressed: () {
+                  final navigator = Navigator.of(context);
+                  navigator.pop();
+                  showMissedBlockSheet(
+                    navigator.context,
+                    session: fallback.withAttended(attended),
+                  );
+                },
+                icon: const Icon(Icons.event_repeat_rounded),
+                label: const Text('Plans changed? Move it or let it go'),
+              ),
+            ],
             const SizedBox(height: 16),
             if (project != null)
               FilledButton.icon(
@@ -1120,6 +1204,19 @@ class _SessionSheet extends ConsumerWidget {
           ],
         ),
       ),
+    );
+  }
+}
+
+extension on _SessionSheet {
+  /// Whether the missed-block sheet applies (FeatureFlags.missedBlock):
+  /// the session ended, is not attended and has no focus session.
+  bool _slippedBy(WidgetRef ref, bool attended) {
+    if (!ref.watch(featureFlagsProvider).missedBlock) return false;
+    return isMissedSession(
+      fallback.withAttended(attended),
+      now: ref.watch(clockProvider)(),
+      hasFocusSession: ref.read(focusServiceProvider).hasFocusSession,
     );
   }
 }

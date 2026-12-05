@@ -1,17 +1,20 @@
 import SwiftUI
 import WidgetKit
 
-/// "Daily quote": today's quote and author. A tap opens the Quotes screen
-/// (`perseveo://quotes`). Home Screen (small, medium) and, on iOS 16+, the
-/// Lock Screen (rectangular and inline).
+/// "Daily quote": RETIRED. Quotes are no longer part of Perseveo's first-run
+/// path. The widget stays in the bundle so one already on a Home or Lock
+/// Screen keeps rendering (WidgetKit drops placed widgets whose kind
+/// disappears): a static card that says it is retired and opens the app
+/// (`perseveo://open`, the Today tab). WidgetKit has no way to hide a kind
+/// from the gallery, so its name and description say it is retired.
 struct DailyQuoteWidget: Widget {
   var body: some WidgetConfiguration {
     StaticConfiguration(kind: WidgetConstants.dailyQuoteKind, provider: SnapshotProvider()) {
-      entry in
-      DailyQuoteView(content: entry.content)
+      _ in
+      RetiredQuoteView()
     }
-    .configurationDisplayName("Daily quote")
-    .description("Today's uplifting quote from Perseveo.")
+    .configurationDisplayName("Daily quote (retired)")
+    .description("No longer updated. You can remove it.")
     .supportedFamilies(Self.families)
   }
 
@@ -23,20 +26,24 @@ struct DailyQuoteWidget: Widget {
   }
 }
 
-struct DailyQuoteView: View {
+struct RetiredQuoteView: View {
   @Environment(\.widgetFamily) private var family
-  let content: WidgetContent
 
   var body: some View {
-    Group {
-      if let quote = content.quote {
-        quoteView(quote)
-      } else {
-        emptyView
-      }
+    content
+      .widgetURL(WidgetConstants.openURL)
+      .widgetBackground(background)
+  }
+
+  @ViewBuilder
+  private var content: some View {
+    if isAccessory {
+      Text("Open Perseveo")
+    } else {
+      OpenAppPrompt(
+        title: "Daily quote",
+        message: "This widget is retired. Touch and hold it to remove it.")
     }
-    .widgetURL(content.quote == nil ? WidgetConstants.openURL : WidgetConstants.quotesURL)
-    .widgetBackground(background)
   }
 
   @ViewBuilder
@@ -55,52 +62,5 @@ struct DailyQuoteView: View {
       return family == .accessoryRectangular || family == .accessoryInline
     }
     return false
-  }
-
-  @ViewBuilder
-  private func quoteView(_ quote: WidgetSnapshot.Quote) -> some View {
-    if #available(iOSApplicationExtension 16.0, *), family == .accessoryInline {
-      Text(quote.text)
-    } else if #available(iOSApplicationExtension 16.0, *), family == .accessoryRectangular {
-      VStack(alignment: .leading, spacing: 1) {
-        Text(quote.text)
-          .font(.caption)
-          .lineLimit(3)
-          .minimumScaleFactor(0.8)
-        Text(quote.displayAttribution)
-          .font(.caption2)
-          .foregroundStyle(.secondary)
-          .lineLimit(1)
-      }
-      .frame(maxWidth: .infinity, alignment: .leading)
-    } else {
-      VStack(alignment: .leading, spacing: 6) {
-        Image(systemName: "quote.opening")
-          .font(.caption.weight(.bold))
-          .foregroundStyle(WidgetPalette.brand)
-        Text(quote.text)
-          .font(family == .systemSmall ? .footnote.weight(.medium) : .body.weight(.medium))
-          .lineLimit(family == .systemSmall ? 5 : 4)
-          .minimumScaleFactor(0.75)
-        Spacer(minLength: 0)
-        Text(quote.displayAttribution)
-          .font(.caption)
-          .foregroundStyle(.secondary)
-          .lineLimit(1)
-      }
-      .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-    }
-  }
-
-  @ViewBuilder
-  private var emptyView: some View {
-    if isAccessory {
-      Text("Open Perseveo")
-    } else {
-      OpenAppPrompt(
-        title: "Open Perseveo",
-        message: content.state == .signedOut
-          ? "Sign in to get a quote every day." : "Today's quote will appear here.")
-    }
   }
 }

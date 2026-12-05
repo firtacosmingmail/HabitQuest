@@ -1,43 +1,51 @@
-/// Fun copy for Projects notifications, in the tone of the habit reminders
-/// (`reminder_messages.dart`). Picked deterministically by a seed so a
+/// Copy for Projects notifications, in a calm voice: plain words, no
+/// pressure, no game talk. Picked deterministically by a seed so a
 /// rescheduled notification keeps its text.
 library;
 
 /// Time block start. `{project}`, `{block}` and `{time}` are replaced;
 /// `{block}` is the block label, or the project name when it has none.
 const kWorkSplitTitles = <String>[
-  '⚔️ Quest time: {block}',
-  '🚀 Launch window open: {block}',
-  '🧭 Focus mode: {block}',
-  '🐉 Time to slay some work: {block}',
+  '{block} starts now',
+  'Time for {block}',
+  '{block} is starting',
 ];
 const kWorkSplitBodies = <String>[
-  '{project}: your time block starts now ({time}). Let\'s go!',
-  '{time}: a {project} block begins. Small steps, big adventure ✨',
-  '{project} is on ({time}). Your future self says thanks 🙌',
+  '{project}, {time}. Start when you are ready.',
+  '{project} at {time}. One step at a time.',
+  '{project}, {time}. A few focused minutes still count.',
+];
+
+/// 15 minutes before a time block starts. Same placeholders.
+const kWorkSplitLeadTitles = <String>[
+  '{block} in 15 minutes',
+  'Coming up at {time}: {block}',
+];
+const kWorkSplitLeadBodies = <String>[
+  '{project}. A good moment to wrap up what you are doing.',
+  '{project}. Time to get ready, there is no rush.',
 ];
 
 /// Deadline approaching, by days left (3, 1, 0). `{goal}`, `{project}`.
 const kDeadlineTitles = <int, List<String>>{
-  3: ['⏳ 3 days to go: {goal}', '🗺️ The finish line is in sight: {goal}'],
-  1: ['🔥 Tomorrow is the day: {goal}', '⚡ One day left for {goal}!'],
-  0: ['🏁 Deadline day: {goal}', '🏆 Today\'s the day: {goal}!'],
+  3: ['3 days until {goal}', '{goal} is due in 3 days'],
+  1: ['{goal} is due tomorrow', 'One day until {goal}'],
+  0: ['{goal} is due today', 'Today: {goal}'],
 };
 const kDeadlineBodies = <String>[
-  '{project}: give it your best shot 💪',
-  '{project}: mark it done when you get there for a victory lap 🎉',
-  '{project}: you\'ve got this, hero!',
+  '{project}. Do what you can today.',
+  '{project}. Mark it done when it is finished.',
+  '{project}. Small progress still counts.',
 ];
 
 /// Plan task delivery tomorrow. `{task}`, `{goal}`, `{project}`.
 const kTaskDeliveryTitles = <String>[
-  '📦 Due tomorrow: {task}',
-  '🏅 Quick win ahead: {task} is due tomorrow',
-  '✨ XP is waiting: deliver {task} tomorrow',
+  'Due tomorrow: {task}',
+  '{task} is due tomorrow',
 ];
 const kTaskDeliveryBodies = <String>[
-  '{goal} · {project}. Check it off when it\'s done!',
-  'Part of {goal} ({project}). One task closer to victory 🏆',
+  '{goal}, {project}. Check it off when it is done.',
+  'Part of {goal} ({project}).',
 ];
 
 String pick(List<String> options, int seed) =>

@@ -69,7 +69,7 @@ Future<void> toggleQuoteLove(
     context.go(
       Uri(
         path: AppRoutes.login,
-        queryParameters: {'from': AppRoutes.habitsQuotes},
+        queryParameters: {'from': AppRoutes.quotes},
       ).toString(),
     );
     return;

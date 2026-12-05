@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../core/config/feature_flags.dart';
 import '../../../core/router/app_routes.dart';
 import '../../../core/utils/dates.dart';
 import '../../../core/widgets/message_view.dart';
@@ -342,6 +343,7 @@ class _SessionsSection extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final today = ref.watch(todayProvider);
+    final focusOn = ref.watch(featureFlagsProvider).focusTimer;
     final sessions =
         ref
             .watch(
@@ -383,6 +385,7 @@ class _SessionsSection extends ConsumerWidget {
               title: title(s),
               color: color,
               canAttend: !s.date.isAfter(today),
+              showFocus: focusOn && s.date == today,
             ),
         if (recent.isNotEmpty) ...[
           const SectionTitle('Past week'),

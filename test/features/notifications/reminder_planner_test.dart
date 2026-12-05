@@ -179,13 +179,29 @@ void main() {
 
     test('rotate deterministically with the seed', () {
       final habit = reminderHabit();
-      expect(kReminderTemplates, hasLength(8));
+      expect(kReminderTemplates, hasLength(6));
       final titles = {
-        for (var seed = 0; seed < 8; seed++) reminderTitle(habit, seed),
+        for (var seed = 0; seed < 6; seed++) reminderTitle(habit, seed),
       };
-      expect(titles, hasLength(8));
-      expect(reminderTitle(habit, 3), reminderTitle(habit, 11));
+      expect(titles, hasLength(6));
+      expect(reminderTitle(habit, 3), reminderTitle(habit, 9));
       expect(reminderTitle(habit, -3), reminderTitle(habit, 3));
+    });
+
+    test('use a calm voice with no streak, quest or XP wording', () {
+      final habit = reminderHabit(name: 'Read', emoji: '📚');
+      final texts = [
+        for (var seed = 0; seed < kReminderTemplates.length; seed++)
+          reminderTitle(habit, seed),
+        ...kReminderBodies,
+      ];
+      final banned = RegExp(
+        r'streak|quest|xp\b|hero|slay|level|🔥|⚔️|🐉|!',
+        caseSensitive: false,
+      );
+      for (final text in texts) {
+        expect(text, isNot(matches(banned)), reason: text);
+      }
     });
 
     test('weekly slots get different messages', () {

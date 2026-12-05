@@ -26,6 +26,10 @@ const Map<AppEnv, EnvEntry> appEnvs = {
   AppEnv.prod: EnvEntry(supabaseUrl: _liveUrl, supabaseAnonKey: _liveAnonKey),
 };
 
+// Feature flags (FF_FOCUS_TIMER, FF_MISSED_BLOCK, FF_ONBOARDING, FF_GOAL_HABITS,
+// FF_PAYWALL, FF_AI, FF_ALL) are --dart-defines too, all OFF by default; they
+// live in feature_flags.dart next to this file (see README "Feature flags").
+
 // ---------------------------------------------------------------------------
 // Advertising (Google AdMob). THIS is the one place to edit the AdMob IDs.
 //

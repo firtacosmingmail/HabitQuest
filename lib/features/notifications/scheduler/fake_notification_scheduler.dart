@@ -3,7 +3,8 @@ import 'notification_scheduler.dart';
 
 /// In-memory [NotificationScheduler] for tests: records what is pending and
 /// every call made.
-class FakeNotificationScheduler implements NotificationScheduler {
+class FakeNotificationScheduler
+    implements NotificationScheduler, ExactAlarmAccess {
   /// Pending requests by id.
   final Map<int, ReminderRequest> pending = {};
 
@@ -16,7 +17,27 @@ class FakeNotificationScheduler implements NotificationScheduler {
   bool initialized = false;
   bool disposed = false;
 
-  FakeNotificationScheduler({this.grantPermission = true});
+  /// Value returned by [canScheduleExactAlarms] (`null`: not Android).
+  bool? exactAlarmsAllowed;
+
+  /// Value [exactAlarmsAllowed] takes after [requestExactAlarms].
+  bool? exactAlarmsAfterRequest;
+  int exactAlarmRequests = 0;
+
+  FakeNotificationScheduler({
+    this.grantPermission = true,
+    this.exactAlarmsAllowed,
+  });
+
+  @override
+  Future<bool?> canScheduleExactAlarms() async => exactAlarmsAllowed;
+
+  @override
+  Future<void> requestExactAlarms() async {
+    exactAlarmRequests++;
+    calls.add('exactAlarms');
+    exactAlarmsAllowed = exactAlarmsAfterRequest ?? exactAlarmsAllowed;
+  }
 
   /// Pending requests of one habit, sorted by slot.
   List<ReminderRequest> forHabit(String habitId) =>

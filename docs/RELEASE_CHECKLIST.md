@@ -6,7 +6,7 @@ setup before the first release*), personalised for this repo:
 
 | | |
 |---|---|
-| GitHub repo | `firtacosmingmail/HabitQuest` |
+| GitHub repo | `firtacosmingmail/Perseveo` |
 | Android package | `ro.csm.perseveo` |
 | iOS bundle IDs | `ro.csm.perseveo` (app), `ro.csm.perseveo.widgets` (widget extension) |
 | App Group | `group.ro.csm.perseveo` |
@@ -86,7 +86,7 @@ policy draft is [`confirm-pages/privacy.html`](../confirm-pages/privacy.html)
   using the drafts in `docs/store/`:
   - [ ] Privacy policy URL: the published `privacy.html` (published in the
     next task; the expected URL is
-    `https://firtacosmingmail.github.io/HabitQuest/privacy.html`).
+    `https://firtacosmingmail.github.io/Perseveo/privacy.html`).
   - [ ] Ads: **Yes, my app contains ads**.
   - [ ] App access: sign-in is required. Give reviewers a **test account**
     (email + password) you create for them in the app; see
@@ -159,7 +159,7 @@ policy draft is [`confirm-pages/privacy.html`](../confirm-pages/privacy.html)
   3. Play Console → *Users and permissions* → *Invite new users* → the
      service account's email → app permissions for Perseveo: **Release to
      testing tracks** and **View app information**.
-- [ ] **2.11 Android secrets** (repo `firtacosmingmail/HabitQuest`):
+- [ ] **2.11 Android secrets** (repo `firtacosmingmail/Perseveo`):
 
   ```sh
   base64 -i upload-keystore.jks | gh secret set ANDROID_KEYSTORE_BASE64
@@ -232,7 +232,7 @@ policy draft is [`confirm-pages/privacy.html`](../confirm-pages/privacy.html)
   requests** (the *Open PR into main* job needs it). Check:
 
   ```sh
-  gh api repos/firtacosmingmail/HabitQuest/actions/permissions/workflow
+  gh api repos/firtacosmingmail/Perseveo/actions/permissions/workflow
   # "can_approve_pull_request_reviews": true
   ```
 
@@ -243,8 +243,8 @@ policy draft is [`confirm-pages/privacy.html`](../confirm-pages/privacy.html)
   what applies today:
 
   ```sh
-  gh api repos/firtacosmingmail/HabitQuest/rulesets
-  gh api repos/firtacosmingmail/HabitQuest/branches/main/protection   # 404 = no protection
+  gh api repos/firtacosmingmail/Perseveo/rulesets
+  gh api repos/firtacosmingmail/Perseveo/branches/main/protection   # 404 = no protection
   ```
 
 - [ ] **4.3 Repository variable `PLAY_RELEASE_STATUS=draft`** (Play rejects

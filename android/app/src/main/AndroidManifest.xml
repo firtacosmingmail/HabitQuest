@@ -3,8 +3,12 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED"/>
     <uses-permission android:name="android.permission.VIBRATE"/>
-    <!-- Optional: exact alarms. The app falls back to inexact alarms when the
-         user has not granted it (Android 14+ denies it by default). -->
+    <!-- Optional: exact alarms, for the time block start and 15-minute lead
+         reminders. The app falls back to inexact alarms when the user has not
+         granted it (Android 14+ denies it by default) and Settings shows a
+         row that opens "Alarms & reminders". USE_EXACT_ALARM is deliberately
+         not declared: Google Play only allows it for alarm-clock and calendar
+         apps, and it cannot be revoked by the user. -->
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM"/>
     <application
         android:label="Perseveo"
@@ -40,7 +44,8 @@
             </intent-filter>
             <!-- Home-screen widget links (docs/WIDGETS.md): perseveo://open,
                  perseveo://quotes, perseveo://widget/toggle?habitId=...,
-                 perseveo://calendar/work-split?date=..., perseveo://projects/<id> -->
+                 perseveo://calendar/work-split?date=..., perseveo://projects/<id>,
+                 perseveo://focus -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW"/>
                 <category android:name="android.intent.category.DEFAULT"/>
@@ -50,6 +55,7 @@
                 <data android:scheme="perseveo" android:host="widget"/>
                 <data android:scheme="perseveo" android:host="calendar"/>
                 <data android:scheme="perseveo" android:host="projects"/>
+                <data android:scheme="perseveo" android:host="focus"/>
             </intent-filter>
             <meta-data
               android:name="flutter_deeplinking_enabled"
@@ -112,6 +118,19 @@
             <meta-data
                 android:name="android.appwidget.provider"
                 android:resource="@xml/work_split_widget_info"/>
+        </receiver>
+        <!-- Focus widget (docs/WIDGETS.md › Focus widget): the running focus
+             session (Chronometer countdown) or the next block. -->
+        <receiver
+            android:name=".widgets.FocusWidgetReceiver"
+            android:exported="true"
+            android:label="@string/widget_focus_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE"/>
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/focus_widget_info"/>
         </receiver>
         <activity
             android:name=".widgets.WorkSplitConfigActivity"

@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:habit_quest/core/router/app_router.dart';
 import 'package:habit_quest/core/router/app_routes.dart';
 import 'package:habit_quest/features/projects/data/project_repository.dart';
+import 'package:habit_quest/features/projects/models/clock_time.dart';
 import 'package:habit_quest/features/projects/models/goal.dart';
 import 'package:habit_quest/features/projects/models/plan_task.dart';
 import 'package:habit_quest/features/projects/models/time_block.dart';
@@ -112,17 +113,21 @@ void main() {
       projectRepository: repo,
       clock: clock,
       initialLocation: initialLocation,
+      // Written for the flags-off path (plain "New project", consistent
+      // actions); goal_habits_ui_test and welcome_screen_test cover the
+      // Release A one.
+      overrides: [flagsOffOverride],
     );
   }
 
   group('projects list', () {
-    testWidgets('the Projects tab lists active and archived projects with '
+    testWidgets('the Goals tab lists active and archived projects with '
         'their goals\' progress', (tester) async {
       await pumpHabitQuestApp(tester, clock: clock);
       await tester.tap(
         find.descendant(
           of: find.byType(NavigationBar),
-          matching: find.text('Projects'),
+          matching: find.text('Goals'),
         ),
       );
       await tester.pumpAndSettle();
@@ -440,19 +445,29 @@ void main() {
 
       // Default 09:00–10:00 Mon–Fri clashes with the archived project's
       // "Admin" block (touching a1 at 10:00 is fine).
+      // Another project's block: save would refuse it (docs/PROJECTS.md
+      // "Overlap rule"), so the red "Time clash" state shows before save,
+      // and Save is off.
       expect(key('live-clashes'), findsOneWidget);
+      expect(find.textContaining('Time clash'), findsOneWidget);
       expect(find.textContaining('“Side gig” (Admin)'), findsOneWidget);
+      final scheme = Theme.of(tester.element(key('live-clashes'))).colorScheme;
+      expect(
+        (tester.widget<Container>(key('live-clashes')).decoration!
+                as BoxDecoration)
+            .color,
+        scheme.errorContainer,
+      );
 
       await tester.enterText(key('block-label'), 'Editing');
-      await tapVisible(tester, key('save-time-block'));
-      // Still open, message names the project, label and times; nothing
-      // saved.
-      expect(find.byType(TimeBlockFormSheet), findsOneWidget);
-      expect(key('time-block-save-error'), findsOneWidget);
+      await tester.pump();
       expect(
-        find.textContaining('"Side gig" (Admin), Mon–Fri 09:00–10:00'),
-        findsOneWidget,
+        tester.widget<ButtonStyleButton>(key('save-time-block')).onPressed,
+        isNull,
       );
+      await tapVisible(tester, key('save-time-block'));
+      // Still open; nothing saved.
+      expect(find.byType(TimeBlockFormSheet), findsOneWidget);
       expect(service.data.timeBlocksOf('p1').map((b) => b.id), ['a1']);
 
       // Saturdays only: no clash, saves and closes.
@@ -474,6 +489,31 @@ void main() {
       expect(added.isOpenEnded, isTrue);
       expect(key('time-block-tile-${added.id}'), findsOneWidget);
       expect(find.textContaining('Editing · '), findsOneWidget);
+    });
+
+    testWidgets('a clash within the same project is red before save too, '
+        'with Save off', (tester) async {
+      final c = await pumpApp(tester, initialLocation: '/projects/p1');
+      final service = c.read(projectServiceProvider);
+      await service.deleteTimeBlock('a2');
+      await service.createTimeBlock(
+        projectId: 'p1',
+        label: 'Weekend',
+        startTime: const ClockTime(9, 0),
+        endTime: const ClockTime(10, 0),
+        recurrence: WeeklyRecurrence({6}),
+      );
+      await tester.pumpAndSettle();
+      await tapVisible(tester, key('add-time-block'));
+      expect(key('live-clashes'), findsNothing);
+      await tapVisible(tester, key('block-weekday-6'));
+      expect(key('live-clashes'), findsOneWidget);
+      expect(find.textContaining('Time clash'), findsOneWidget);
+      expect(find.textContaining('(Weekend)'), findsOneWidget);
+      expect(
+        tester.widget<ButtonStyleButton>(key('save-time-block')).onPressed,
+        isNull,
+      );
     });
 
     testWidgets('a block touching another (10:00) does not clash; tapping a '

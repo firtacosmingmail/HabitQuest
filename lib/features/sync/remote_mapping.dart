@@ -7,12 +7,15 @@ import '../../data/models/habit.dart';
 import '../../data/models/habit_schedule.dart';
 import '../../data/remote/remote_models.dart';
 import '../../data/sync/change_recorder.dart';
+import '../focus/models/focus_session.dart';
+import '../onboarding/models/goal_profile.dart';
 import '../projects/data/project_repository.dart';
 import '../projects/models/consistent_action.dart';
 import '../projects/models/goal.dart';
 import '../projects/models/plan_task.dart';
 import '../projects/models/project.dart';
 import '../projects/models/session_mark.dart';
+import '../projects/models/session_override.dart';
 import '../projects/models/time_block.dart';
 
 /// The contract has no `startDate`; it travels inside the opaque
@@ -33,6 +36,7 @@ RemoteHabit habitToRemote(Habit h) => RemoteHabit(
   archived: h.archived,
   updatedAt: h.updatedAt,
   deletedAt: h.deletedAt,
+  goalId: h.goalId,
 );
 
 Habit habitFromRemote(RemoteHabit r) {
@@ -50,6 +54,7 @@ Habit habitFromRemote(RemoteHabit r) {
     archived: r.archived,
     updatedAt: r.updatedAt,
     deletedAt: r.deletedAt,
+    goalId: r.goalId,
   );
 }
 
@@ -105,6 +110,9 @@ SyncEntityType syncTypeOf(ProjectResource r) => switch (r) {
   ProjectResource.planTasks => SyncEntityType.planTask,
   ProjectResource.consistentActions => SyncEntityType.consistentAction,
   ProjectResource.sessionMarks => SyncEntityType.sessionMark,
+  ProjectResource.focusSessions => SyncEntityType.focusSession,
+  ProjectResource.sessionOverrides => SyncEntityType.sessionOverride,
+  ProjectResource.goalProfiles => SyncEntityType.goalProfile,
 };
 
 /// `(timeBlockId, date)` of a session mark key `timeBlockId|yyyy-MM-dd`,
@@ -137,6 +145,12 @@ RemoteProjectRecord? localProjectRecord(
       (final b, final d) => repo.getSessionMarkRecord(b, d)?.toJson(),
       null => null,
     },
+    ProjectResource.focusSessions => repo.getFocusSessionRecord(id)?.toJson(),
+    ProjectResource.sessionOverrides => switch (parseSessionMarkKey(id)) {
+      (final b, final d) => repo.getSessionOverrideRecord(b, d)?.toJson(),
+      null => null,
+    },
+    ProjectResource.goalProfiles => repo.getGoalProfileRecord(id)?.toJson(),
   };
   return json == null ? null : RemoteProjectRecord.fromJson(resource, json);
 }
@@ -155,6 +169,15 @@ Iterable<String> localProjectIds(
   ProjectResource.sessionMarks => repo.getAllSessionMarkRecords().map(
     (x) => x.key,
   ),
+  ProjectResource.focusSessions => repo.getAllFocusSessionRecords().map(
+    (x) => x.id,
+  ),
+  ProjectResource.sessionOverrides => repo
+      .getAllSessionOverrideRecords()
+      .map((x) => x.key),
+  ProjectResource.goalProfiles => repo.getAllGoalProfileRecords().map(
+    (x) => x.id,
+  ),
 };
 
 /// Pulled records grouped into one [ProjectRecords] batch. Throws
@@ -166,6 +189,9 @@ ProjectRecords projectRecordsFromRemote(Iterable<RemoteProjectRecord> records) {
   final timeBlocks = <TimeBlock>[];
   final actions = <ConsistentAction>[];
   final marks = <SessionMark>[];
+  final focus = <FocusSession>[];
+  final overrides = <SessionOverride>[];
+  final profiles = <GoalProfile>[];
   for (final r in records) {
     switch (r.resource) {
       case ProjectResource.projects:
@@ -180,6 +206,12 @@ ProjectRecords projectRecordsFromRemote(Iterable<RemoteProjectRecord> records) {
         actions.add(ConsistentAction.fromJson(r.json));
       case ProjectResource.sessionMarks:
         marks.add(SessionMark.fromJson(r.json));
+      case ProjectResource.focusSessions:
+        focus.add(FocusSession.fromJson(r.json));
+      case ProjectResource.sessionOverrides:
+        overrides.add(SessionOverride.fromJson(r.json));
+      case ProjectResource.goalProfiles:
+        profiles.add(GoalProfile.fromJson(r.json));
     }
   }
   return ProjectRecords(
@@ -189,5 +221,8 @@ ProjectRecords projectRecordsFromRemote(Iterable<RemoteProjectRecord> records) {
     timeBlocks: timeBlocks,
     consistentActions: actions,
     sessionMarks: marks,
+    focusSessions: focus,
+    sessionOverrides: overrides,
+    goalProfiles: profiles,
   );
 }

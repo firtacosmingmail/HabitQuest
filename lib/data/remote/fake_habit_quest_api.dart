@@ -281,7 +281,10 @@ class FakeHabitQuestApi implements HabitQuestApi {
       ProjectResource.consistentActions =>
         blank('text') ?? blank(r.resource.parentField!),
       ProjectResource.timeBlocks ||
-      ProjectResource.sessionMarks => blank(r.resource.parentField!),
+      ProjectResource.sessionMarks ||
+      ProjectResource.focusSessions ||
+      ProjectResource.sessionOverrides ||
+      ProjectResource.goalProfiles => blank(r.resource.parentField!),
     };
   }
 

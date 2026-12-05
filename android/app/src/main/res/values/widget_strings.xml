@@ -9,11 +9,13 @@
     <string name="widget_habits_none_today">No habits today.</string>
     <string name="widget_habit_check">Check off %1$s</string>
     <string name="widget_habit_uncheck">Undo %1$s</string>
-    <!-- Daily quote widget -->
-    <string name="widget_quote_label">Daily quote</string>
-    <string name="widget_quote_description">A new uplifting quote every day.</string>
-    <string name="widget_quote_title">Quote of the day</string>
+    <!-- Daily quote widget: RETIRED (hidden from the picker; widgets already
+         placed show widget_quote_retired and open the app). -->
+    <string name="widget_quote_label">Daily quote (retired)</string>
+    <string name="widget_quote_description">No longer updated. You can remove it from your home screen.</string>
+    <string name="widget_quote_title">Daily quote</string>
     <string name="widget_quote_empty">Today\'s quote appears here.</string>
+    <string name="widget_quote_retired">This widget is retired. Touch and hold it to remove it.</string>
     <!-- Work split widget -->
     <string name="widget_worksplit_label">Work split</string>
     <string name="widget_worksplit_description">Your project time blocks and deadlines: today, this week or this month.</string>
@@ -37,6 +39,19 @@
     <string name="widget_worksplit_config_today">Today\'s time blocks as a list, with deadlines. Works from 2×2.</string>
     <string name="widget_worksplit_config_week">Seven day columns with blocks placed by time. Best from 4×2.</string>
     <string name="widget_worksplit_config_month">A month grid with coloured dots per day. Best from 4×3.</string>
+    <!-- Focus widget -->
+    <string name="widget_focus_label">Focus</string>
+    <string name="widget_focus_description">Your focus timer counting down, or your next time block.</string>
+    <string name="widget_focus_title">Focus</string>
+    <string name="widget_focus_next">Next block</string>
+    <string name="widget_focus_now">Now</string>
+    <string name="widget_focus_until">Until %1$s</string>
+    <string name="widget_focus_paused">Paused</string>
+    <string name="widget_focus_tomorrow">Tomorrow</string>
+    <string name="widget_focus_empty">No next block</string>
+    <string name="widget_focus_empty_hint">Plan a time block in a project to see it here.</string>
+    <string name="widget_focus_empty_hint_short">Plan a time block in a project.</string>
+    <string name="widget_focus_signed_out">Sign in to see your focus timer.</string>
     <!-- Shared -->
     <string name="widget_open_app">Open Perseveo</string>
 </resources>

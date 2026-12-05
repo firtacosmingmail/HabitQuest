@@ -52,3 +52,15 @@ class NoopNotificationScheduler implements NotificationScheduler {
   @override
   void dispose() {}
 }
+
+/// Android's exact-alarm permission (`SCHEDULE_EXACT_ALARM`, shown to the
+/// user as "Alarms & reminders"). Implemented by the mobile scheduler; the
+/// Settings screen uses it for the session start and lead reminders.
+abstract interface class ExactAlarmAccess {
+  /// Whether exact alarms may be scheduled, or `null` where the question
+  /// does not apply (iOS, web, a platform error).
+  Future<bool?> canScheduleExactAlarms();
+
+  /// Opens the system "Alarms & reminders" screen for the app.
+  Future<void> requestExactAlarms();
+}

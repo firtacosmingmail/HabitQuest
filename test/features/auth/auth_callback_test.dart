@@ -8,8 +8,7 @@ import 'package:habit_quest/features/auth/auth_callback.dart';
 import 'package:habit_quest/features/auth/auth_providers.dart';
 import 'package:habit_quest/features/auth/login_screen.dart';
 import 'package:habit_quest/features/auth/session_store.dart';
-import 'package:habit_quest/features/habits/habits_screen.dart';
-import 'package:habit_quest/features/quest/quest_screen.dart';
+import 'package:habit_quest/features/today/today_screen.dart';
 
 import '../../helpers/test_app.dart';
 
@@ -116,6 +115,7 @@ void main() {
       final c = await pumpHabitQuestApp(
         tester,
         signedIn: false,
+        initialLocation: '/today',
         overrides: signedOutOverrides,
       );
       expect(location(c), '/login');
@@ -135,13 +135,13 @@ void main() {
     });
 
     testWidgets('signed in: snackbar and stays in the app', (tester) async {
-      final c = await pumpHabitQuestApp(tester, initialLocation: '/quest');
-      expect(find.byType(QuestScreen), findsOneWidget);
+      final c = await pumpHabitQuestApp(tester, initialLocation: '/today');
+      expect(find.byType(TodayScreen), findsOneWidget);
 
       c.read(routerProvider).go('perseveo://auth-callback?status=confirmed');
       await tester.pumpAndSettle();
-      expect(location(c), '/quest');
-      expect(find.byType(QuestScreen), findsOneWidget);
+      expect(location(c), '/today');
+      expect(find.byType(TodayScreen), findsOneWidget);
       expect(find.byType(LoginScreen), findsNothing);
       expect(
         find.byKey(const ValueKey('auth-callback-snackbar')),
@@ -150,13 +150,13 @@ void main() {
       expect(find.text('Email confirmed 🎉'), findsOneWidget);
     });
 
-    testWidgets('signed in at launch: snackbar on /habits', (tester) async {
+    testWidgets('signed in at launch: snackbar on /today', (tester) async {
       final c = await pumpHabitQuestApp(
         tester,
         initialLocation: '/auth-callback?status=error&reason=expired',
       );
-      expect(location(c), '/habits');
-      expect(find.byType(HabitsScreen), findsOneWidget);
+      expect(location(c), '/today');
+      expect(find.byType(TodayScreen), findsOneWidget);
       expect(
         find.byKey(const ValueKey('auth-callback-snackbar')),
         findsOneWidget,

@@ -12,12 +12,17 @@ import { invalidInput } from "./errors.ts";
 import type {
   BlockRecurrence,
   ConsistentAction,
+  FocusOutcome,
+  FocusSession,
   Goal,
+  GoalProfile,
   GoalStatus,
   JsonObject,
   PlanTask,
   Project,
   SessionMark,
+  SessionOverride,
+  SessionOverrideKind,
   TimeBlock,
 } from "./types.ts";
 import {
@@ -27,10 +32,17 @@ import {
   isReminderTime,
   isUuid,
   MAX_NAME_LENGTH,
+  timestampMillis,
   toIsoMillis,
 } from "./validation.ts";
 
 export const GOAL_STATUSES: readonly GoalStatus[] = ["notStarted", "inProgress", "done"];
+export const FOCUS_OUTCOMES: readonly FocusOutcome[] = ["finished", "abandoned"];
+export const SESSION_OVERRIDE_KINDS: readonly SessionOverrideKind[] = [
+  "moved",
+  "shrunk",
+  "skipped",
+];
 /** Postgres `integer` range (plan task positions, consistent action sort orders). */
 export const MIN_POSITION = -2147483648;
 export const MAX_POSITION = 2147483647;
@@ -38,6 +50,10 @@ export const MAX_POSITION = 2147483647;
 export const MAX_LABEL_LENGTH = MAX_NAME_LENGTH;
 /** Max length of a consistent action's text. */
 export const MAX_ACTION_TEXT_LENGTH = 500;
+/** Goal profiles: answers per list, free-text length, option id shape. */
+export const MAX_GOAL_PROFILE_ANSWERS = 12;
+export const MAX_OBSTACLE_NOTE_LENGTH = 500;
+const ANSWER_ID = /^[a-z][a-z0-9_]{0,39}$/;
 
 function timestamp(body: JsonObject, field: string): string {
   const v = body[field];
@@ -269,8 +285,14 @@ export function parseSessionMarkId(id: string): { timeBlockId: string; date: str
   return { timeBlockId: timeBlockId.toLowerCase(), date: d };
 }
 
-export function validateSessionMark(body: unknown, pathId?: string): SessionMark {
-  const b = requireObject(body, "SessionMark");
+/**
+ * The derived `<timeBlockId>|<date>` id of a session mark or session override;
+ * checks an optional body id and path id against it.
+ */
+function resolveSessionKey(
+  b: JsonObject,
+  pathId: string | undefined,
+): { id: string; timeBlockId: string; date: string } {
   const timeBlockId = uuidField(b, "timeBlockId");
   const d = date(b, "date");
   const expected = sessionMarkId(timeBlockId, d);
@@ -282,11 +304,159 @@ export function validateSessionMark(body: unknown, pathId?: string): SessionMark
       throw invalidInput(`id must be "<timeBlockId>|<date>" (expected "${expected}")`);
     }
   }
+  return { id: expected, timeBlockId, date: d };
+}
+
+export function validateSessionMark(body: unknown, pathId?: string): SessionMark {
+  const b = requireObject(body, "SessionMark");
+  const { id: expected, timeBlockId, date: d } = resolveSessionKey(b, pathId);
   return {
     id: expected,
     timeBlockId,
     date: d,
     attended: bool(b, "attended"),
+    updatedAt: timestamp(b, "updatedAt"),
+    deletedAt: optionalTimestamp(b, "deletedAt"),
+  };
+}
+
+/**
+ * Mirrors the checks of public.focus_sessions: plannedEnd after startedAt;
+ * endedAt (when set) not before startedAt; an outcome exactly when ended; a
+ * pause only on a running session, not before it started. "One active
+ * session per account" is an app rule (not checked here).
+ */
+export function validateFocusSession(body: unknown, pathId?: string): FocusSession {
+  const b = requireObject(body, "FocusSession");
+  const startedAt = timestamp(b, "startedAt");
+  const plannedEnd = timestamp(b, "plannedEnd");
+  const pausedAt = optionalTimestamp(b, "pausedAt");
+  const endedAt = optionalTimestamp(b, "endedAt");
+  const outcome = b.outcome ?? null;
+  if (outcome !== null && !FOCUS_OUTCOMES.includes(outcome as FocusOutcome)) {
+    throw invalidInput(`outcome must be one of ${FOCUS_OUTCOMES.join(", ")} or null`);
+  }
+  const pausedSeconds = int32(b, "pausedSeconds", 0);
+  if (pausedSeconds < 0) throw invalidInput("pausedSeconds must not be negative");
+  const ms = timestampMillis;
+  if (ms(plannedEnd) <= ms(startedAt)) {
+    throw invalidInput("plannedEnd must be after startedAt");
+  }
+  if (endedAt !== null && ms(endedAt) < ms(startedAt)) {
+    throw invalidInput("endedAt must not be before startedAt");
+  }
+  if ((outcome === null) !== (endedAt === null)) {
+    throw invalidInput("outcome must be set exactly when endedAt is set");
+  }
+  if (pausedAt !== null) {
+    if (ms(pausedAt) < ms(startedAt)) {
+      throw invalidInput("pausedAt must not be before startedAt");
+    }
+    if (endedAt !== null) throw invalidInput("pausedAt must be null once the session ended");
+  }
+  return {
+    id: resolveUuid(b, pathId),
+    timeBlockId: uuidField(b, "timeBlockId"),
+    date: date(b, "date"),
+    startedAt,
+    plannedEnd,
+    pausedAt,
+    pausedSeconds,
+    endedAt,
+    outcome: outcome as FocusOutcome | null,
+    createdAt: timestamp(b, "createdAt"),
+    updatedAt: timestamp(b, "updatedAt"),
+    deletedAt: optionalTimestamp(b, "deletedAt"),
+  };
+}
+
+/**
+ * Mirrors the checks of public.session_overrides: `kind` is one of
+ * SESSION_OVERRIDE_KINDS; a "moved" override needs `newDate` and an "HH:mm"
+ * `startTime` < `endTime` (same format and rule as time blocks, no move
+ * across midnight); "shrunk" and "skipped" must not carry them (null or
+ * absent). `date` is the ORIGINAL day of the session (the key, with
+ * `timeBlockId`); the id is derived like session marks.
+ */
+export function validateSessionOverride(body: unknown, pathId?: string): SessionOverride {
+  const b = requireObject(body, "SessionOverride");
+  const key = resolveSessionKey(b, pathId);
+  const kind = b.kind;
+  if (!SESSION_OVERRIDE_KINDS.includes(kind as SessionOverrideKind)) {
+    throw invalidInput(`kind must be one of ${SESSION_OVERRIDE_KINDS.join(", ")}`);
+  }
+  let newDate: string | null = null;
+  let startTime: string | null = null;
+  let endTime: string | null = null;
+  if (kind === "moved") {
+    newDate = date(b, "newDate");
+    const { startTime: s, endTime: e } = b;
+    if (!isReminderTime(s)) throw invalidInput('startTime must be "HH:mm"');
+    if (!isReminderTime(e)) throw invalidInput('endTime must be "HH:mm"');
+    if (e <= s) throw invalidInput("endTime must be after startTime (no move across midnight)");
+    startTime = s;
+    endTime = e;
+  } else {
+    for (const field of ["newDate", "startTime", "endTime"]) {
+      if (b[field] !== undefined && b[field] !== null) {
+        throw invalidInput(`${field} must be null unless kind is moved`);
+      }
+    }
+  }
+  return {
+    id: key.id,
+    timeBlockId: key.timeBlockId,
+    date: key.date,
+    kind: kind as SessionOverrideKind,
+    newDate,
+    startTime,
+    endTime,
+    updatedAt: timestamp(b, "updatedAt"),
+    deletedAt: optionalTimestamp(b, "deletedAt"),
+  };
+}
+
+/** An option id (`no_time`), or null when absent / null. */
+function optionalAnswerId(body: JsonObject, field: string): string | null {
+  const v = body[field];
+  if (v === undefined || v === null) return null;
+  if (typeof v !== "string" || !ANSWER_ID.test(v)) {
+    throw invalidInput(`${field} must be an option id (snake_case, at most 40 characters) or null`);
+  }
+  return v;
+}
+
+/** A list of distinct option ids ([] when absent). */
+function answerIds(body: JsonObject, field: string): string[] {
+  const v = body[field];
+  if (v === undefined || v === null) return [];
+  if (!Array.isArray(v)) throw invalidInput(`${field} must be an array of option ids`);
+  if (v.length > MAX_GOAL_PROFILE_ANSWERS) {
+    throw invalidInput(`${field} must have at most ${MAX_GOAL_PROFILE_ANSWERS} items`);
+  }
+  for (const a of v) {
+    if (typeof a !== "string" || !ANSWER_ID.test(a)) {
+      throw invalidInput(`${field} must contain option ids (snake_case, at most 40 characters)`);
+    }
+  }
+  if (new Set(v).size !== v.length) throw invalidInput(`${field} must not repeat an option`);
+  return v as string[];
+}
+
+/**
+ * A goal's onboarding answers. The option ids are NOT checked against a
+ * list (the app owns it), only their shape.
+ */
+export function validateGoalProfile(body: unknown, pathId?: string): GoalProfile {
+  const b = requireObject(body, "GoalProfile");
+  return {
+    id: resolveUuid(b, pathId),
+    goalId: uuidField(b, "goalId"),
+    goalType: optionalAnswerId(b, "goalType"),
+    obstacles: answerIds(b, "obstacles"),
+    obstacleNote: optionalText(b, "obstacleNote", MAX_OBSTACLE_NOTE_LENGTH),
+    helps: answerIds(b, "helps"),
+    createdAt: timestamp(b, "createdAt"),
     updatedAt: timestamp(b, "updatedAt"),
     deletedAt: optionalTimestamp(b, "deletedAt"),
   };

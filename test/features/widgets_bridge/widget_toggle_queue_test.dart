@@ -243,4 +243,7 @@ class _AppendingStore implements WidgetStore {
 
   @override
   Future<void> refreshWorkSplitWidget() => inner.refreshWorkSplitWidget();
+
+  @override
+  Future<void> refreshFocusWidget() => inner.refreshFocusWidget();
 }

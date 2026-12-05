@@ -32,6 +32,10 @@ class ReminderRequest {
   /// planned). For [ReminderRepeat.weekly] its weekday is the repeat day.
   final DateTime firstFire;
 
+  /// Notification category with its actions (`kStartFocusCategory`: the
+  /// "Start focus" action), or `null` for a plain notification.
+  final String? category;
+
   const ReminderRequest({
     required this.id,
     required this.habitId,
@@ -40,6 +44,7 @@ class ReminderRequest {
     required this.body,
     required this.repeat,
     required this.firstFire,
+    this.category,
   });
 
   int get hour => firstFire.hour;
@@ -57,11 +62,12 @@ class ReminderRequest {
       other.title == title &&
       other.body == body &&
       other.repeat == repeat &&
-      other.firstFire == firstFire;
+      other.firstFire == firstFire &&
+      other.category == category;
 
   @override
   int get hashCode =>
-      Object.hash(id, habitId, slot, title, body, repeat, firstFire);
+      Object.hash(id, habitId, slot, title, body, repeat, firstFire, category);
 
   @override
   String toString() =>

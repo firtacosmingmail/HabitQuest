@@ -13,6 +13,12 @@ export interface Habit {
   archived: boolean;
   updatedAt: string;
   deletedAt: string | null;
+  /**
+   * The goal this habit serves (a Goal id, lower-case UUID) or null.
+   * `undefined` only on input: the body had no `goalId` (an app version from
+   * before habits could be linked to goals), and the stored value is kept.
+   */
+  goalId?: string | null;
 }
 
 export interface CheckIn {
@@ -99,6 +105,64 @@ export interface SessionMark {
   timeBlockId: string;
   date: string;
   attended: boolean;
+  updatedAt: string;
+  deletedAt: string | null;
+}
+
+export type SessionOverrideKind = "moved" | "shrunk" | "skipped";
+
+/**
+ * A change to one occurrence of a time block, keyed by (timeBlockId, date)
+ * where `date` is the ORIGINAL day of the session. `id` =
+ * "<timeBlockId>|<yyyy-MM-dd>" is derived like session marks. `newDate`,
+ * `startTime` and `endTime` are set exactly when `kind` is "moved".
+ */
+export interface SessionOverride {
+  id: string;
+  timeBlockId: string;
+  date: string;
+  kind: SessionOverrideKind;
+  newDate: string | null;
+  startTime: string | null;
+  endTime: string | null;
+  updatedAt: string;
+  deletedAt: string | null;
+}
+
+export type FocusOutcome = "finished" | "abandoned";
+
+/**
+ * A focus timer session run on a time block. Running while `endedAt` is null
+ * (paused when `pausedAt` is set); ended sessions carry an `outcome`.
+ */
+export interface FocusSession {
+  id: string;
+  timeBlockId: string;
+  date: string;
+  startedAt: string;
+  plannedEnd: string;
+  pausedAt: string | null;
+  pausedSeconds: number;
+  endedAt: string | null;
+  outcome: FocusOutcome | null;
+  createdAt: string;
+  updatedAt: string;
+  deletedAt: string | null;
+}
+
+/**
+ * The onboarding answers about one goal (wizard steps 3 and 4). Personal
+ * data. The answers are option ids (short snake_case words); only
+ * `obstacleNote` is free text.
+ */
+export interface GoalProfile {
+  id: string;
+  goalId: string;
+  goalType: string | null;
+  obstacles: string[];
+  obstacleNote: string | null;
+  helps: string[];
+  createdAt: string;
   updatedAt: string;
   deletedAt: string | null;
 }

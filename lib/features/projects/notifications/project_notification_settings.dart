@@ -1,4 +1,4 @@
-/// The three Projects notification toggles (Settings), stored locally.
+/// The Projects notification toggles (Settings), stored locally.
 library;
 
 import 'dart:async';
@@ -11,6 +11,10 @@ class ProjectNotificationSettings {
   /// "Work split starts": at the start time of each session.
   final bool workSplits;
 
+  /// "15 minutes before": a heads-up before each session (behind
+  /// `FeatureFlags.focusTimer`).
+  final bool workSplitLeads;
+
   /// "Deadlines": 3 days before, 1 day before and the morning of a
   /// goal's deadline.
   final bool deadlines;
@@ -20,6 +24,7 @@ class ProjectNotificationSettings {
 
   const ProjectNotificationSettings({
     this.workSplits = true,
+    this.workSplitLeads = true,
     this.deadlines = true,
     this.taskDeliveries = true,
   });
@@ -27,24 +32,28 @@ class ProjectNotificationSettings {
   static const allOn = ProjectNotificationSettings();
   static const allOff = ProjectNotificationSettings(
     workSplits: false,
+    workSplitLeads: false,
     deadlines: false,
     taskDeliveries: false,
   );
 
-  bool get anyOn => workSplits || deadlines || taskDeliveries;
+  bool get anyOn => workSplits || workSplitLeads || deadlines || taskDeliveries;
 
   ProjectNotificationSettings copyWith({
     bool? workSplits,
+    bool? workSplitLeads,
     bool? deadlines,
     bool? taskDeliveries,
   }) => ProjectNotificationSettings(
     workSplits: workSplits ?? this.workSplits,
+    workSplitLeads: workSplitLeads ?? this.workSplitLeads,
     deadlines: deadlines ?? this.deadlines,
     taskDeliveries: taskDeliveries ?? this.taskDeliveries,
   );
 
   Map<String, dynamic> toJson() => {
     'workSplits': workSplits,
+    'workSplitLeads': workSplitLeads,
     'deadlines': deadlines,
     'taskDeliveries': taskDeliveries,
   };
@@ -53,6 +62,7 @@ class ProjectNotificationSettings {
   factory ProjectNotificationSettings.fromJson(Map<String, dynamic> json) =>
       ProjectNotificationSettings(
         workSplits: json['workSplits'] as bool? ?? true,
+        workSplitLeads: json['workSplitLeads'] as bool? ?? true,
         deadlines: json['deadlines'] as bool? ?? true,
         taskDeliveries: json['taskDeliveries'] as bool? ?? true,
       );
@@ -61,15 +71,18 @@ class ProjectNotificationSettings {
   bool operator ==(Object other) =>
       other is ProjectNotificationSettings &&
       other.workSplits == workSplits &&
+      other.workSplitLeads == workSplitLeads &&
       other.deadlines == deadlines &&
       other.taskDeliveries == taskDeliveries;
 
   @override
-  int get hashCode => Object.hash(workSplits, deadlines, taskDeliveries);
+  int get hashCode =>
+      Object.hash(workSplits, workSplitLeads, deadlines, taskDeliveries);
 
   @override
   String toString() =>
       'ProjectNotificationSettings(workSplits: $workSplits, '
+      'workSplitLeads: $workSplitLeads, '
       'deadlines: $deadlines, taskDeliveries: $taskDeliveries)';
 }
 

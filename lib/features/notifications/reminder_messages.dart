@@ -1,26 +1,25 @@
-/// Fun rotating reminder texts.
+/// Rotating habit reminder texts, in the same calm voice as the Projects
+/// notifications: plain words, no pressure, no game talk.
 library;
 
 import '../../data/models/habit.dart';
 
 /// Templates; `{emoji}` and `{name}` are replaced with the habit's.
 const kReminderTemplates = <String>[
-  '🔥 Keep your streak alive: {emoji} {name}!',
-  '⚔️ A new quest awaits: {emoji} {name}',
-  '🌟 Hero time! {emoji} {name} is calling',
-  '🚀 Level up today with {emoji} {name}',
-  '💪 You\'ve got this: {emoji} {name}',
-  '🎯 Quick win ahead: {emoji} {name}',
-  '🐉 Slay the day — {emoji} {name}!',
-  '✨ XP is waiting: {emoji} {name}',
+  'Time for {emoji} {name}',
+  '{emoji} {name}, when you are ready',
+  'A moment for {emoji} {name}',
+  '{emoji} {name} is on today\'s plan',
+  'Ready for {emoji} {name}?',
+  'Next up: {emoji} {name}',
 ];
 
 /// Body lines shown under the title, rotated with the same seed.
 const kReminderBodies = <String>[
-  'Tap to check in and grow your streak.',
-  'Check in now and earn your XP ✨',
-  'Small steps, big adventure. Check in!',
-  'Your future self says thanks 🙌',
+  'Check in when it is done.',
+  'A few minutes still count.',
+  'One step at a time.',
+  'Start when you are ready.',
 ];
 
 /// The reminder title for [habit], picked deterministically by [seed]

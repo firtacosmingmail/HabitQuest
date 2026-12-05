@@ -1,4 +1,8 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:habit_quest/features/focus/domain/focus_events.dart';
+import 'package:habit_quest/features/focus/domain/focus_service.dart';
+import 'package:habit_quest/features/focus/models/focus_session.dart';
+import 'package:habit_quest/features/notifications/scheduler/fake_notification_scheduler.dart';
 import 'package:habit_quest/data/remote/api_exception.dart';
 import 'package:habit_quest/data/remote/fake_habit_quest_api.dart';
 import 'package:habit_quest/data/remote/remote_models.dart';
@@ -12,6 +16,7 @@ import 'package:habit_quest/features/projects/models/consistent_action.dart';
 import 'package:habit_quest/features/projects/models/plan_task.dart';
 import 'package:habit_quest/features/projects/models/project.dart';
 import 'package:habit_quest/features/projects/models/session_mark.dart';
+import 'package:habit_quest/features/projects/models/session_override.dart';
 import 'package:habit_quest/features/projects/models/time_block.dart';
 import 'package:habit_quest/features/projects/models/goal.dart';
 import 'package:habit_quest/features/sync/remote_mapping.dart';
@@ -81,6 +86,45 @@ void main() {
   ];
 
   group('push then pull', () {
+    test('session overrides sync after their block', () async {
+      final a = device('A');
+      final s = await seed(a, attend: false);
+      clock.advance();
+      await a.projects.moveSession(
+        s.block.id,
+        today,
+        newDate: DateTime(2026, 1, 6),
+        startTime: const ClockTime(18, 0),
+        endTime: const ClockTime(19, 0),
+      );
+      await a.sync();
+      expect(projectPosts().last, 'POST session-overrides/batch');
+      expect(
+        server.projectRecords(ProjectResource.sessionOverrides).keys,
+        [SessionOverride.keyFor(s.block.id, today)],
+      );
+
+      final b = device('B');
+      await b.sync();
+      expect(b.queue.isEmpty, isTrue);
+      final o = b.projects.sessionOverride(s.block.id, today)!;
+      expect(o.isMoved, isTrue);
+      expect(o.startTime, const ClockTime(18, 0));
+      expect(
+        b.remoteProjectEvents.where(
+          (e) => e.kind == ProjectEntityKind.sessionOverride,
+        ),
+        hasLength(1),
+      );
+
+      // Let it go on B wins on A (last write).
+      clock.advance();
+      await b.projects.skipSession(s.block.id, today);
+      await b.sync();
+      await a.sync();
+      expect(a.projects.sessionOverride(s.block.id, today)!.isSkipped, isTrue);
+    });
+
     test('parents are pushed before children, through batches', () async {
       final a = device('A');
       final s = await seed(a);
@@ -151,8 +195,63 @@ void main() {
         {for (final e in b.remoteProjectEvents) (e.kind, e.type)},
         {
           for (final k in ProjectEntityKind.values)
-            (k, ProjectChangeType.created),
+            // Focus sessions, session overrides and goal profiles have
+            // their own tests.
+            if (k != ProjectEntityKind.focusSession &&
+                k != ProjectEntityKind.sessionOverride &&
+                k != ProjectEntityKind.goalProfile)
+              (k, ProjectChangeType.created),
         },
+      );
+    });
+
+    test('focus sessions push after their time block and reach a second '
+        'device, announced on remoteChanges and FocusService.events', () async {
+      final a = device('A');
+      final s = await seed(a, attend: false);
+      final focusA = FocusService(
+        projects: a.projects,
+        scheduler: FakeNotificationScheduler(),
+        now: clock.call,
+      );
+      final started = await focusA.start(timeBlockId: s.block.id, date: today);
+      await a.sync();
+      expect(projectPosts().last, 'POST focus-sessions/batch');
+      expect(
+        server
+            .projectRecords(ProjectResource.focusSessions)[started.id]!
+            .json['timeBlockId'],
+        s.block.id,
+      );
+
+      final b = device('B');
+      final focusB = FocusService(
+        projects: b.projects,
+        scheduler: FakeNotificationScheduler(),
+        now: clock.call,
+      );
+      await focusB.init();
+      final events = <FocusEvent>[];
+      focusB.events.listen(events.add);
+      await b.sync();
+      await pumpEventQueue();
+      expect(focusB.active, started);
+      expect(
+        b.remoteProjectEvents.map((e) => e.kind),
+        contains(ProjectEntityKind.focusSession),
+      );
+      expect(events.single.type, FocusEventType.synced);
+      expect(b.queue.isEmpty, isTrue);
+
+      // Abandoned on A: B no longer has an active session.
+      clock.advance();
+      await focusA.abandon();
+      await a.sync();
+      await b.sync();
+      expect(focusB.active, isNull);
+      expect(
+        b.projects.repository.getFocusSessionRecord(started.id)!.outcome,
+        FocusOutcome.abandoned,
       );
     });
 

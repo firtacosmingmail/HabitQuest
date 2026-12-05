@@ -7,20 +7,21 @@ import '../../features/auth/auth_providers.dart';
 import '../../features/auth/login_screen.dart';
 import '../../features/auth/splash_screen.dart';
 import '../../features/calendar/calendar_screen.dart';
+import '../../features/focus/ui/focus_screen.dart';
 import '../../features/habit_details/habit_details_screen.dart';
 import '../../features/habits/habit_form_screen.dart';
 import '../../features/habits/habits_screen.dart';
 import '../../features/notifications/in_app_reminder.dart';
+import '../../features/onboarding/ui/welcome_screen.dart';
 import '../../features/profile/profile_screen.dart';
 import '../../features/projects/ui/project_details_screen.dart';
 import '../../features/projects/ui/projects_screen.dart';
 import '../../features/projects/ui/goal_editor_screen.dart';
 import '../../features/projects/ui/new_goal_wizard_screen.dart';
-import '../../features/quest/quest_screen.dart';
-import '../../features/quotes/public_quote_screen.dart';
 import '../../features/quotes/quotes_screen.dart';
 import '../../features/quotes/saved_quotes_screen.dart';
 import '../../features/settings/settings_screen.dart';
+import '../../features/today/today_screen.dart';
 import '../../features/widgets_bridge/widget_bridge.dart';
 import '../../features/widgets_bridge/widget_links.dart';
 import '../widgets/message_view.dart';
@@ -40,13 +41,16 @@ import 'auth_redirect.dart';
 /// with the outcome; signed in, [onAuthCallback] is called (default: a
 /// snackbar on [appScaffoldMessengerKey]) and the user stays where they were.
 ///
-/// Home-screen widget links (`perseveo://quotes`, `perseveo://open`,
-/// `perseveo://widget/toggle?habitId=`) map to the Quotes screen / the
-/// Habits tab (signed out, the auth gate sends the quotes link on to the
-/// public quote screen); for a check-off link [onWidgetToggle] is called with the
-/// habit id.
+/// Home-screen widget links (`perseveo://open`, `perseveo://quotes` of the
+/// retired Daily quote widget, `perseveo://widget/toggle?habitId=`) map to
+/// the Today tab; for a check-off link [onWidgetToggle] is called with the
+/// habit id. See [widgetDeepLinkLocation] for the others.
+///
+/// The bottom bar has three tabs: Today ([AppRoutes.today], with All habits
+/// [AppRoutes.habits] stacked on it), Week ([AppRoutes.week]) and Goals
+/// ([AppRoutes.projects]).
 GoRouter createRouter({
-  String initialLocation = AppRoutes.habits,
+  String initialLocation = AppRoutes.today,
   AuthState Function()? authState,
   Listenable? refreshListenable,
   void Function(AuthCallbackResult result)? onAuthCallback,
@@ -60,13 +64,13 @@ GoRouter createRouter({
     final result = AuthCallbackResult.fromQuery(uri.queryParameters);
     if (result != null) (onAuthCallback ?? showAuthCallbackSnackBar)(result);
     final current = router.routerDelegate.currentConfiguration;
-    if (current.isEmpty) return AppRoutes.habits;
+    if (current.isEmpty) return AppRoutes.today;
     final location = current.uri;
     final path = location.path;
     if (path == AppRoutes.authCallback ||
         path == AppRoutes.login ||
         path == AppRoutes.splash) {
-      return AppRoutes.habits;
+      return AppRoutes.today;
     }
     return location.toString();
   }
@@ -92,17 +96,32 @@ GoRouter createRouter({
       body: MessageView(
         key: const ValueKey('route-not-found'),
         emoji: '🧭',
-        title: 'Lost on the quest map',
+        title: 'Page not found',
         message: 'There is nothing at “${state.uri.path}”.',
         action: FilledButton.icon(
-          onPressed: () => context.go(AppRoutes.habits),
+          onPressed: () => context.go(AppRoutes.today),
           icon: const Icon(Icons.arrow_back_rounded),
-          label: const Text('Back to habits'),
+          label: const Text('Back to Today'),
         ),
       ),
     ),
     routes: [
-      GoRoute(path: '/', redirect: (_, _) => AppRoutes.habits),
+      GoRoute(path: '/', redirect: (_, _) => AppRoutes.today),
+      // Old tab locations (links saved before Today / Week / Goals).
+      GoRoute(
+        path: AppRoutes.legacyCalendar,
+        redirect: (_, state) => Uri(
+          path: AppRoutes.week,
+          queryParameters: state.uri.queryParameters.isEmpty
+              ? null
+              : state.uri.queryParameters,
+        ).toString(),
+      ),
+      GoRoute(path: AppRoutes.legacyQuest, redirect: (_, _) => AppRoutes.today),
+      GoRoute(
+        path: AppRoutes.legacyPublicQuote,
+        redirect: (_, _) => AppRoutes.today,
+      ),
       GoRoute(
         path: AppRoutes.login,
         builder: (_, state) => LoginScreen(
@@ -112,7 +131,7 @@ GoRouter createRouter({
         ),
       ),
       GoRoute(path: AppRoutes.splash, builder: (_, _) => const SplashScreen()),
-      // Full screen above the bottom navigation (from the Quest header).
+      // Full screen above the bottom navigation (from the Today header).
       GoRoute(
         path: AppRoutes.profile,
         builder: (_, _) => const ProfileScreen(),
@@ -123,19 +142,14 @@ GoRouter createRouter({
           ),
         ],
       ),
-      // Full screen (from the Habits quote card, Profile and the widgets).
+      // Full screen, from Profile's Saved quotes only (quotes are no longer
+      // on the first-run path).
       GoRoute(
         path: AppRoutes.quotes,
         builder: (_, _) => const QuotesScreen(),
         routes: [
           GoRoute(path: 'saved', builder: (_, _) => const SavedQuotesScreen()),
         ],
-      ),
-      // Signed out only (the auth gate's single exception): today's quote,
-      // e.g. from the Daily quote widget. Back goes to the login screen.
-      GoRoute(
-        path: AppRoutes.publicQuote,
-        builder: (_, _) => const PublicQuoteScreen(),
       ),
       // Never rendered: signed out the auth gate sends it to /login with the
       // outcome; signed in (or without a gate) this redirect handles it.
@@ -145,33 +159,55 @@ GoRouter createRouter({
             ? authCallbackWhileSignedIn(state.uri)
             : loginWithCallback(state.uri),
       ),
+      // The onboarding wizard, full screen (docs/PROJECTS.md "Onboarding").
+      // Behind FeatureFlags.onboarding: the screen shows a placeholder when
+      // off.
+      GoRoute(
+        path: AppRoutes.welcome,
+        builder: (_, state) => WelcomeScreen(
+          fromNewProject: state.uri.queryParameters['from'] == 'new',
+        ),
+      ),
+      // The focus timer, full screen above the tabs (docs/FOCUS.md). Behind
+      // FeatureFlags.focusTimer: the screen shows a placeholder when off.
+      GoRoute(
+        path: AppRoutes.focus,
+        builder: (_, _) => const FocusScreen(),
+        routes: [
+          GoRoute(
+            path: 'start',
+            builder: (_, state) {
+              final q = state.uri.queryParameters;
+              return FocusScreen(
+                key: ValueKey('focus-start-${state.uri.query}'),
+                startBlockId: q[AppRoutes.focusBlockParam],
+                startDate: parseWidgetDate(q[AppRoutes.focusDateParam]),
+              );
+            },
+          ),
+        ],
+      ),
       StatefulShellRoute.indexedStack(
         builder: (context, state, shell) => AppShell(navigationShell: shell),
         branches: [
+          // Today, with All habits stacked on it in the same tab.
           StatefulShellBranch(
             routes: [
+              GoRoute(
+                path: AppRoutes.today,
+                builder: (_, _) => const TodayScreen(),
+              ),
               GoRoute(
                 path: AppRoutes.habits,
                 builder: (_, _) => const HabitsScreen(),
                 routes: [
-                  // 'new' and 'quotes' must come before ':id'.
+                  // 'new' must come before ':id'.
                   GoRoute(
                     path: 'new',
                     parentNavigatorKey: rootNavigatorKey,
-                    builder: (_, _) => const HabitFormScreen(),
-                  ),
-                  // Widget quote link: Quotes above Habits (Back → Habits).
-                  GoRoute(
-                    path: 'quotes',
-                    parentNavigatorKey: rootNavigatorKey,
-                    builder: (_, _) => const QuotesScreen(),
-                    routes: [
-                      GoRoute(
-                        path: 'saved',
-                        parentNavigatorKey: rootNavigatorKey,
-                        builder: (_, _) => const SavedQuotesScreen(),
-                      ),
-                    ],
+                    builder: (_, state) => HabitFormScreen(
+                      goalId: state.uri.queryParameters['goal'],
+                    ),
                   ),
                   GoRoute(
                     path: ':id',
@@ -193,6 +229,29 @@ GoRouter createRouter({
               ),
             ],
           ),
+          // Week: the Work split week; the month grid behind a toggle.
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: AppRoutes.week,
+                builder: (_, state) {
+                  final q = state.uri.queryParameters;
+                  final month =
+                      q[AppRoutes.weekViewParam] == AppRoutes.weekViewMonth;
+                  final date = parseWidgetDate(q[AppRoutes.weekDateParam]);
+                  return CalendarScreen(
+                    // A new deep link (another view or day) rebuilds the
+                    // screen; the plain tab keeps its state.
+                    key: ValueKey('week-${state.uri.query}'),
+                    initialMode:
+                        month ? CalendarMode.month : CalendarMode.workSplit,
+                    initialDate: date,
+                  );
+                },
+              ),
+            ],
+          ),
+          // Goals: projects, their goals, plans and time blocks.
           StatefulShellBranch(
             routes: [
               GoRoute(
@@ -228,35 +287,6 @@ GoRouter createRouter({
               ),
             ],
           ),
-          StatefulShellBranch(
-            routes: [
-              GoRoute(
-                path: AppRoutes.calendar,
-                builder: (_, state) {
-                  final q = state.uri.queryParameters;
-                  final workSplit = q[AppRoutes.calendarViewParam] ==
-                      AppRoutes.calendarViewWorkSplit;
-                  final date = parseWidgetDate(q[AppRoutes.calendarDateParam]);
-                  return CalendarScreen(
-                    // A new deep link (another view or day) rebuilds the
-                    // screen; the plain tab keeps its state.
-                    key: ValueKey('calendar-${state.uri.query}'),
-                    initialMode:
-                        workSplit ? CalendarMode.workSplit : CalendarMode.month,
-                    initialDate: date,
-                  );
-                },
-              ),
-            ],
-          ),
-          StatefulShellBranch(
-            routes: [
-              GoRoute(
-                path: AppRoutes.quest,
-                builder: (_, _) => const QuestScreen(),
-              ),
-            ],
-          ),
         ],
       ),
     ],
@@ -280,7 +310,7 @@ void showAuthCallbackSnackBar(AuthCallbackResult result) {
 
 /// Builds the app router with the auth gate wired to
 /// [authControllerProvider] (go_router's `refreshListenable` follows it).
-GoRouter createAppRouter(Ref ref, {String initialLocation = AppRoutes.habits}) {
+GoRouter createAppRouter(Ref ref, {String initialLocation = AppRoutes.today}) {
   final auth = ValueNotifier<AuthState>(ref.read(authControllerProvider));
   ref.listen(authControllerProvider, (_, next) => auth.value = next);
   final router = createRouter(
