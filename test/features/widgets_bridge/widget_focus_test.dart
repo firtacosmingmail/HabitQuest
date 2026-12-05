@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:habit_quest/features/focus/domain/focus_phases.dart';
 import 'package:habit_quest/features/focus/models/focus_session.dart';
 import 'package:habit_quest/features/projects/models/projects_data.dart';
 import 'package:habit_quest/features/projects/models/session_mark.dart';
@@ -55,6 +56,8 @@ FocusSession focusOn(String blockId, {DateTime? pausedAt, DateTime? endedAt}) =>
       createdAt: DateTime(2026, 11, 29, 9, 5),
       updatedAt: DateTime(2026, 11, 29, 9, 5),
     );
+
+const pomodoro = FocusPlan(workMinutes: 50, breakMinutes: 10);
 
 void main() {
   group('buildWidgetFocus', () {
@@ -226,6 +229,118 @@ void main() {
     });
   });
 
+  group('phases (version 3)', () {
+    // 09:05–10:35 at 50/10: work 09:05–09:55, break –10:05, work –10:35.
+    test('running: current phase, its end, the next one and the phases '
+        'ahead as instants', () {
+      final s = buildWidgetFocus(
+        enabled: true,
+        data: data(),
+        active: focusOn('b1'),
+        planOf: (_) => pomodoro,
+        now: now,
+      ).session!;
+      expect(s.phased, isTrue);
+      expect(s.phase, 'work');
+      expect(s.phaseEndsAt, DateTime(2026, 11, 29, 9, 55).toUtc());
+      expect(s.phaseRemainingSeconds, isNull);
+      expect(s.nextPhase, 'break');
+      expect((s.cycle, s.cycles), (1, 2));
+      expect(s.phases.map((p) => (p.kind, p.cycle, p.startsAt, p.endsAt)), [
+        (
+          'work',
+          1,
+          DateTime(2026, 11, 29, 9, 5).toUtc(),
+          DateTime(2026, 11, 29, 9, 55).toUtc(),
+        ),
+        (
+          'break',
+          1,
+          DateTime(2026, 11, 29, 9, 55).toUtc(),
+          DateTime(2026, 11, 29, 10, 5).toUtc(),
+        ),
+        (
+          'work',
+          2,
+          DateTime(2026, 11, 29, 10, 5).toUtc(),
+          DateTime(2026, 11, 29, 10, 35).toUtc(),
+        ),
+      ]);
+      final json = s.toJson();
+      expect(json['phase'], 'work');
+      expect(json['phaseEndsAt'], endsWith('Z'));
+      expect((json['phases'] as List), hasLength(3));
+    });
+
+    test('in the break: the phases from the break on', () {
+      final s = buildWidgetFocus(
+        enabled: true,
+        data: data(),
+        active: focusOn('b1'),
+        planOf: (_) => pomodoro,
+        now: DateTime(2026, 11, 29, 10),
+      ).session!;
+      expect(s.phase, 'break');
+      expect(s.phaseEndsAt, DateTime(2026, 11, 29, 10, 5).toUtc());
+      expect(s.nextPhase, 'work');
+      expect(s.phases.map((p) => p.kind), ['break', 'work']);
+    });
+
+    test('paused: the frozen time left in the phase, no instants', () {
+      final s = buildWidgetFocus(
+        enabled: true,
+        data: data(),
+        active: focusOn('b1', pausedAt: DateTime(2026, 11, 29, 9, 20)),
+        planOf: (_) => pomodoro,
+        now: now,
+      ).session!;
+      expect(s.phase, 'work');
+      expect(s.phaseRemainingSeconds, 35 * 60);
+      expect(s.phaseEndsAt, isNull);
+      expect(s.phases, isEmpty);
+      expect(s.remainingSeconds, 75 * 60);
+    });
+
+    test('no plan (plain timer): one work phase to plannedEnd', () {
+      final s = buildWidgetFocus(
+        enabled: true,
+        data: data(),
+        active: focusOn('b1'),
+        now: now,
+      ).session!;
+      expect(s.phased, isFalse);
+      expect(s.phase, 'work');
+      expect(s.phaseEndsAt, s.plannedEnd);
+      expect(s.nextPhase, isNull);
+      expect(s.phases, hasLength(1));
+    });
+
+    test('an older snapshot without phase fields decodes as a plain timer', () {
+      final json = buildWidgetFocus(
+        enabled: true,
+        data: data(),
+        active: focusOn('b1'),
+        now: now,
+      ).session!.toJson();
+      for (final k in [
+        'phased',
+        'phase',
+        'phaseEndsAt',
+        'phaseRemainingSeconds',
+        'nextPhase',
+        'cycle',
+        'cycles',
+        'phases',
+      ]) {
+        json.remove(k);
+      }
+      final back = WidgetFocusSession.fromJson(json)!;
+      expect(back.phased, isFalse);
+      expect(back.phase, 'work');
+      expect(back.phases, isEmpty);
+    });
+  });
+
   group('snapshot JSON', () {
     WidgetSnapshot snapshot(WidgetFocus? focus) => buildWidgetSnapshot(
       signedIn: true,
@@ -236,17 +351,18 @@ void main() {
       now: now,
     );
 
-    test('version 2 with the focus object; round-trips', () {
+    test('version 3 with the focus object; round-trips', () {
       final focus = buildWidgetFocus(
         enabled: true,
         data: data(),
         active: focusOn('b1', pausedAt: DateTime(2026, 11, 29, 9, 20)),
+        planOf: (_) => pomodoro,
         now: now,
       );
       final s = snapshot(focus);
       final json = jsonDecode(s.encode()) as Map<String, dynamic>;
-      expect(json['version'], 2);
-      expect(WidgetConstants.snapshotSchemaVersion, 2);
+      expect(json['version'], 3);
+      expect(WidgetConstants.snapshotSchemaVersion, 3);
       final f = json['focus'] as Map<String, dynamic>;
       expect(f['enabled'], isTrue);
       expect(f['uri'], WidgetConstants.focusUri);

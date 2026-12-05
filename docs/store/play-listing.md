@@ -1,7 +1,7 @@
 # Google Play: store listing draft
 
-Play Console → *Grow users → Store presence → Main store listing*. Replace
-`{{DEVELOPER_NAME}}` / `{{CONTACT_EMAIL}}` before pasting. Limits: name 30,
+Play Console → *Grow users → Store presence → Main store listing*. Developer:
+VV Software, contact vvsoftware2022@gmail.com. Limits: name 30,
 short description 80, full description 4000 characters.
 
 Release A (local main d94aea2): the guided setup, block reminders with
@@ -89,16 +89,18 @@ One goal, one block at a time. 🌱
 
 ## Contact details
 
-- Email: `{{CONTACT_EMAIL}}` (required, shown publicly)
+- Email: `vvsoftware2022@gmail.com` (required, shown publicly)
 - Website: the developer site (must match where `app-ads.txt` will live; see
   the app-ads.txt task)
-- Privacy policy: `https://firtacosmingmail.github.io/Perseveo/privacy.html`
-  (expected URL once published; the draft is not published yet)
+- Privacy policy: `https://csmf.ro/perseveo/privacy` (live once the csmf.ro
+  change is deployed)
 
 ## Graphics (to prepare)
 
 - App icon 512×512 PNG (from `assets/` / the launcher icon)
-- Feature graphic 1024×500
+- Feature graphic 1024×500: ready, [`feature-graphic.png`](feature-graphic.png)
+  (RGB PNG, no alpha), built from the icon vector art in
+  [`feature-graphic.svg`](feature-graphic.svg) (Fredoka 600 + Nunito)
 - Phone screenshots: the Release A set (wizard result, start reminder,
   focus timer, week view, missed-block sheet). Captions:
   [`screenshot-captions.md`](screenshot-captions.md). Take them from a test

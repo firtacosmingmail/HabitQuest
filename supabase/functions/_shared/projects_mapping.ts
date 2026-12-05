@@ -107,6 +107,10 @@ export interface FocusSessionRow extends Server {
   paused_seconds: number;
   ended_at: string | null;
   outcome: string | null;
+  /** Absent in the row sent to upsert = keep the stored plan (older app). */
+  work_minutes?: number | null;
+  break_minutes?: number | null;
+  skipped_breaks?: number[] | null;
   created_at: string;
   updated_at: string;
   deleted_at: string | null;
@@ -294,6 +298,12 @@ export function focusSessionToRow(f: FocusSession): FocusSessionRow {
     paused_seconds: f.pausedSeconds,
     ended_at: f.endedAt,
     outcome: f.outcome,
+    // The plan keys only when the client sent them (absent = keep stored).
+    ...(f.workMinutes === undefined ? {} : {
+      work_minutes: f.workMinutes,
+      break_minutes: f.breakMinutes ?? null,
+      skipped_breaks: f.skippedBreaks ?? null,
+    }),
     created_at: f.createdAt,
     updated_at: f.updatedAt,
     deleted_at: f.deletedAt,
@@ -301,6 +311,7 @@ export function focusSessionToRow(f: FocusSession): FocusSessionRow {
 }
 
 export function rowToFocusSession(r: FocusSessionRow): FocusSession {
+  const work = r.work_minutes ?? null;
   return {
     id: r.id,
     timeBlockId: r.time_block_id,
@@ -311,6 +322,9 @@ export function rowToFocusSession(r: FocusSessionRow): FocusSession {
     pausedSeconds: Number(r.paused_seconds ?? 0),
     endedAt: tsOrNull(r.ended_at),
     outcome: (r.outcome ?? null) as FocusOutcome | null,
+    workMinutes: work === null ? null : Number(work),
+    breakMinutes: work === null ? null : Number(r.break_minutes ?? 0),
+    skippedBreaks: work === null ? null : (r.skipped_breaks ?? []).map(Number),
     createdAt: toIsoMillis(r.created_at),
     updatedAt: toIsoMillis(r.updated_at),
     deletedAt: tsOrNull(r.deleted_at),

@@ -10,6 +10,8 @@ import 'data/sync/sync_meta.dart';
 import 'data/sync/sync_queue.dart';
 import 'domain/providers.dart';
 import 'features/ads/ads_bootstrap.dart';
+import 'features/focus/data/focus_local_store.dart';
+import 'features/focus/focus_providers.dart';
 import 'features/game/game_providers.dart';
 import 'features/game/game_repository.dart';
 import 'features/goal_habits/goal_habits_bootstrap.dart';
@@ -55,6 +57,11 @@ Future<void> main() async {
   final projectNotificationSettings = ProjectNotificationSettingsStore(
     await HiveStringStore.open(ProjectNotificationSettingsStore.boxName),
   );
+  // Focus timer work / break lengths and the active session's phase plan
+  // (device-local, docs/FOCUS.md).
+  final focusLocal = FocusLocalStore(
+    await HiveStringStore.open(FocusLocalStore.boxName),
+  );
   // Sessions the missed-block sheet was already offered for (device-local).
   final missedBlockPrompts = MissedBlockPromptStore(
     await HiveStringStore.open(MissedBlockPromptStore.boxName),
@@ -82,6 +89,7 @@ Future<void> main() async {
         projectNotificationSettingsStoreProvider.overrideWithValue(
           projectNotificationSettings,
         ),
+        focusLocalStoreProvider.overrideWithValue(focusLocal),
       ],
       // Home-screen widgets: snapshot writer + queued widget check-offs
       // (no-op on web; see docs/WIDGETS.md).

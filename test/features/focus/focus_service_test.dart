@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:habit_quest/data/sync/change_recorder.dart';
 import 'package:habit_quest/features/focus/domain/focus_events.dart';
+import 'package:habit_quest/features/focus/domain/focus_phases.dart';
 import 'package:habit_quest/features/focus/domain/focus_service.dart';
 import 'package:habit_quest/features/focus/models/focus_session.dart';
 import 'package:habit_quest/features/projects/data/project_repository.dart';
@@ -267,4 +268,198 @@ void main() {
     expect(h.focus.active, isNull);
     expect(h.scheduler.pending, isEmpty);
   });
+
+  group('work and break phases', () {
+    const s25 = FocusTimerSettings(workMinutes: 25, breakMinutes: 5);
+    late FocusHarness p;
+    late List<FocusEvent> pEvents;
+
+    setUp(() {
+      // b1 is 10:00–11:00: work 25, break 5, work 25, break 5.
+      p = FocusHarness(settings: s25);
+      pEvents = [];
+      p.focus.events.listen(pEvents.add);
+    });
+
+    List<(String, DateTime)> phaseNotifications() {
+      final list = [
+        for (final id in kFocusPhaseNotificationIds)
+          if (p.scheduler.pending[id] case final r?) (r.title, r.firstFire),
+      ];
+      return list;
+    }
+
+    test('start writes the plan into the synced session (not the local '
+        'store) and schedules every phase change plus Block done', () async {
+      final s = await p.focus.start(timeBlockId: 'b1', date: focusMonday);
+      expect((s.workMinutes, s.breakMinutes), (25, 5));
+      expect(s.skippedBreaks, isEmpty);
+      expect(p.repo.getFocusSessionRecord(s.id), s);
+      expect(p.focus.planOf(s), FocusPlan.of(s25));
+      expect(p.local.plan(s.id), isNull); // focus_local is no longer written
+      expect(phaseNotifications(), [
+        ('Break time — 5 min', DateTime(2026, 1, 5, 10, 25)),
+        ('Back to work', DateTime(2026, 1, 5, 10, 30)),
+        ('Break time — 5 min', DateTime(2026, 1, 5, 10, 55)),
+      ]);
+      final back = p.scheduler.pending[kFocusPhaseNotificationIdBase - 1]!;
+      expect(back.body, 'Writing · cycle 2 of 2.');
+      expect(back.habitId, 'focus:${s.id}');
+      final last = p.scheduler.pending[kFocusPhaseNotificationIdBase - 2]!;
+      expect(last.body, contains('Writing ends at 11:00'));
+      expect(p.scheduler.pending, contains(kFocusNotificationId));
+    });
+
+    test('a settings change mid-session does not shift it', () async {
+      final s = await p.focus.start(timeBlockId: 'b1', date: focusMonday);
+      await p.local.updateSettings(
+        const FocusTimerSettings(workMinutes: 10, breakMinutes: 30),
+      );
+      p.clock.advance(const Duration(minutes: 27));
+      final st = p.focus.phaseOf(s)!;
+      expect(st.phase.isBreak, isTrue);
+      expect(st.phaseRemaining, const Duration(minutes: 3));
+    });
+
+    test('pause cancels the phase notifications, resume reschedules them '
+        'shifted by the pause', () async {
+      await p.focus.start(timeBlockId: 'b1', date: focusMonday);
+      p.clock.advance(const Duration(minutes: 10));
+      await p.focus.pause();
+      expect(p.scheduler.pending, isEmpty);
+      p.clock.advance(const Duration(minutes: 7));
+      await p.focus.resume();
+      expect(phaseNotifications().first, (
+        'Break time — 5 min',
+        DateTime(2026, 1, 5, 10, 32),
+      ));
+    });
+
+    test('only phase changes still ahead are scheduled', () async {
+      await p.focus.start(timeBlockId: 'b1', date: focusMonday);
+      p.clock.advance(const Duration(minutes: 40));
+      await p.focus.refresh();
+      expect(phaseNotifications(), [
+        ('Break time — 5 min', DateTime(2026, 1, 5, 10, 55)),
+      ]);
+      // The stale ids were cancelled.
+      expect(
+        p.scheduler.pending.keys.where((id) => id < kFocusNotificationId),
+        [kFocusPhaseNotificationIdBase],
+      );
+    });
+
+    test('skipBreak: work starts now, later phases move, the block end '
+        'does not', () async {
+      final s = await p.focus.start(timeBlockId: 'b1', date: focusMonday);
+      await expectLater(p.focus.skipBreak(), throwsStateError);
+      p.clock.advance(const Duration(minutes: 26));
+      final k = await p.focus.skipBreak();
+      await pumpEventQueue();
+      expect(pEvents.last.type, FocusEventType.breakSkipped);
+      expect(pEvents.last.session, k);
+      // The skip is on the synced session, with a newer updatedAt (LWW).
+      expect(k.skippedBreaks, [26 * 60]);
+      expect(k.updatedAt.isAfter(s.updatedAt), isTrue);
+      expect(p.focus.active, k);
+      expect(p.local.plan(s.id), isNull);
+      final st = p.focus.phaseOf(k)!;
+      expect(st.phase.isWork, isTrue);
+      expect((st.phase.cycle, st.cycles), (2, 3));
+      expect(p.focus.active!.plannedEnd, s.plannedEnd);
+      expect(phaseNotifications().first, (
+        'Break time — 5 min',
+        DateTime(2026, 1, 5, 10, 51),
+      ));
+    });
+
+    test('finish and abandon drop the plan and every notification', () async {
+      final s = await p.focus.start(timeBlockId: 'b1', date: focusMonday);
+      await p.focus.abandon();
+      expect(p.local.plan(s.id), isNull);
+      expect(p.scheduler.pending, isEmpty);
+      p.clock.advance(const Duration(minutes: 1));
+      final s2 = await p.focus.start(timeBlockId: 'b1', date: focusMonday);
+      p.clock.advance(const Duration(minutes: 35));
+      final done = await p.focus.finish();
+      expect(p.local.plan(s2.id), isNull);
+      expect(p.scheduler.pending, isEmpty);
+      // Attended rule unchanged: 35 min of 60, breaks included.
+      expect(done.attended, isTrue);
+    });
+
+    /// A session as written before the plan was synced (or by an older
+    /// app): no workMinutes / breakMinutes / skippedBreaks.
+    Future<FocusSession> legacySession() async {
+      final s = FocusSessionFixture.running(
+        const Duration(hours: 1),
+      ).copyWith(updatedAt: focusMonday.add(const Duration(seconds: 1)));
+      await p.repo.save(ProjectRecords(focusSessions: [s]));
+      return s;
+    }
+
+    test('a session without a synced or a local plan (older app) is a '
+        'plain timer', () async {
+      final s = await legacySession();
+      expect(s.hasPlan, isFalse);
+      expect(p.focus.planOf(s), FocusPlan.plain);
+      expect(p.focus.phaseOf(s)!.hasPhases, isFalse);
+    });
+
+    test('a session from before the plan was synced falls back to its '
+        'local plan', () async {
+      final s = await legacySession();
+      await p.local.putPlan(s.id, FocusPlan.of(s25));
+      expect(p.focus.planOf(s), FocusPlan.of(s25));
+      p.clock.advance(const Duration(minutes: 26));
+      expect(p.focus.phaseOf(s)!.phase.isBreak, isTrue);
+    });
+
+    test('the synced plan wins over a local one', () async {
+      final s = await legacySession();
+      await p.local.putPlan(s.id, FocusPlan.of(s25));
+      final synced = const FocusPlan(workMinutes: 50, breakMinutes: 10)
+          .applyTo(s);
+      expect(p.focus.planOf(synced).workMinutes, 50);
+    });
+
+    test('Skip break on a legacy session moves its local plan onto the '
+        'synced session', () async {
+      final s = await legacySession();
+      await p.local.putPlan(s.id, FocusPlan.of(s25));
+      p.clock.advance(const Duration(minutes: 27));
+      final k = await p.focus.skipBreak();
+      expect((k.workMinutes, k.breakMinutes), (25, 5));
+      expect(k.skippedBreaks, [27 * 60]);
+      expect(p.repo.getFocusSessionRecord(s.id), k);
+      // Refreshing prunes nothing while it runs; the synced plan is used.
+      await p.focus.refresh();
+      expect(p.focus.planOf(k).skippedBreaks, [27 * 60]);
+    });
+
+    test('at most kFocusPhaseNotificationCap phase notifications', () async {
+      // 10 / 5 over 120 min: 15 phase changes.
+      final r = focusPhaseRequests(
+        FocusSessionFixture.running(const Duration(minutes: 120)),
+        const FocusPlan(workMinutes: 10, breakMinutes: 5),
+        now: focusMonday,
+        label: 'Writing',
+      );
+      expect(r, hasLength(kFocusPhaseNotificationCap));
+      expect(r.map((x) => x.id), kFocusPhaseNotificationIds);
+      expect(r.first.firstFire, DateTime(2026, 1, 5, 10, 10));
+    });
+  });
+}
+
+abstract final class FocusSessionFixture {
+  static FocusSession running(Duration length) => FocusSession(
+    id: 'x',
+    timeBlockId: 'b1',
+    date: focusMonday,
+    startedAt: focusMonday,
+    plannedEnd: focusMonday.add(length),
+    createdAt: focusMonday,
+    updatedAt: focusMonday,
+  );
 }

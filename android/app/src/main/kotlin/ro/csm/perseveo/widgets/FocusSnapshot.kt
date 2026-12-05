@@ -24,12 +24,32 @@ data class FocusSnapshot(
         val plannedEndMs: Long,
         val pausedAtMs: Long?,
         val remainingSeconds: Int?,
+        /** Snapshot v3: more than one work / break phase. `false` for older snapshots. */
+        val phased: Boolean = false,
+        /** `work` or `break`: the phase at the write time (what a paused session shows). */
+        val phase: String = PHASE_WORK,
+        /** Paused: the frozen time left in [phase]. */
+        val phaseRemainingSeconds: Int? = null,
+        val cycles: Int = 1,
+        /** Running: the phases from the write time to the block's end. */
+        val phases: List<Phase> = emptyList(),
     ) {
         val paused: Boolean get() = pausedAtMs != null
 
-        /** The frozen countdown while paused (seconds). */
+        /** The frozen countdown while paused (seconds): the phase's when phased. */
         fun frozenSeconds(): Int =
-            remainingSeconds ?: maxOf(0L, (plannedEndMs - (pausedAtMs ?: plannedEndMs)) / 1000).toInt()
+            (if (phased) phaseRemainingSeconds else null)
+                ?: remainingSeconds
+                ?: maxOf(0L, (plannedEndMs - (pausedAtMs ?: plannedEndMs)) / 1000).toInt()
+
+        /** The phase at [nowMs] (`null` when not phased or past the last one). */
+        fun phaseAt(nowMs: Long): Phase? =
+            if (!phased) null else phases.firstOrNull { nowMs < it.endsAtMs }
+    }
+
+    /** One work or break phase of the running session. */
+    data class Phase(val kind: String, val cycle: Int, val startsAtMs: Long, val endsAtMs: Long) {
+        val isBreak: Boolean get() = kind == PHASE_BREAK
     }
 
     data class Block(
@@ -47,7 +67,10 @@ data class FocusSnapshot(
     sealed class Content {
         object SignedOut : Content()
         object Empty : Content()
-        data class Running(val session: Session) : Content()
+        /** [phase]: the current work / break phase, `null` for a plain timer. Count down to [endMs]. */
+        data class Running(val session: Session, val phase: Phase? = null) : Content() {
+            val endMs: Long get() = phase?.endsAtMs ?: session.plannedEndMs
+        }
         data class Paused(val session: Session) : Content()
         data class Next(val block: Block, val inProgress: Boolean) : Content()
     }
@@ -60,7 +83,7 @@ data class FocusSnapshot(
             if (s.paused) return Content.Paused(s)
             // Past its planned end the app finishes it on its next run; show
             // what comes next meanwhile.
-            if (s.plannedEndMs > nowMs) return Content.Running(s)
+            if (s.plannedEndMs > nowMs) return Content.Running(s, s.phaseAt(nowMs))
         }
         val b = next.firstOrNull { it.endsAtMs > nowMs } ?: return Content.Empty
         return Content.Next(b, inProgress = b.startsAtMs <= nowMs)
@@ -70,7 +93,10 @@ data class FocusSnapshot(
     fun changesAfter(nowMs: Long): List<Long> {
         if (!signedIn || !enabled) return emptyList()
         val out = mutableSetOf<Long>()
-        session?.takeIf { !it.paused }?.let { out += it.plannedEndMs }
+        session?.takeIf { !it.paused }?.let { s ->
+            out += s.plannedEndMs
+            if (s.phased) s.phases.forEach { out += it.endsAtMs }
+        }
         for (b in next) {
             out += b.startsAtMs
             out += b.endsAtMs
@@ -81,6 +107,8 @@ data class FocusSnapshot(
     companion object {
         const val FOCUS_URI = "perseveo://focus"
         private const val MAX_CHANGES = 12
+        const val PHASE_WORK = "work"
+        const val PHASE_BREAK = "break"
 
         val SIGNED_OUT = FocusSnapshot(false, false, null, emptyList())
 
@@ -115,10 +143,25 @@ data class FocusSnapshot(
                 color = o.optLong("color", 0xFF7C4DFFL).toInt(),
                 plannedEndMs = plannedEnd,
                 pausedAtMs = o.instantMs("pausedAt"),
-                remainingSeconds = if (o.isNull("remainingSeconds") || !o.has("remainingSeconds")) null
-                else o.optInt("remainingSeconds"),
+                remainingSeconds = o.optIntOrNull("remainingSeconds"),
+                phased = o.optBoolean("phased", false),
+                phase = o.str("phase") ?: PHASE_WORK,
+                phaseRemainingSeconds = o.optIntOrNull("phaseRemainingSeconds"),
+                cycles = o.optInt("cycles", 1),
+                phases = o.optJSONArray("phases")?.let { arr ->
+                    (0 until arr.length()).mapNotNull { i -> arr.optJSONObject(i)?.let(::parsePhase) }
+                } ?: emptyList(),
             )
         }
+
+        private fun parsePhase(o: JSONObject): Phase? {
+            val startsAt = o.instantMs("startsAt") ?: return null
+            val endsAt = o.instantMs("endsAt") ?: return null
+            return Phase(o.str("kind") ?: PHASE_WORK, o.optInt("cycle", 1), startsAt, endsAt)
+        }
+
+        private fun JSONObject.optIntOrNull(key: String): Int? =
+            if (!has(key) || isNull(key)) null else optInt(key)
 
         private fun parseBlock(o: JSONObject): Block? {
             val startsAt = o.instantMs("startsAt") ?: return null

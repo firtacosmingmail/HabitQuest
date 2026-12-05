@@ -521,6 +521,7 @@ on delete cascade).
 { "id": "f0c5…", "timeBlockId": "5f3c…", "date": "2026-12-01",
   "startedAt": "2026-12-01T10:00:00.000Z", "plannedEnd": "2026-12-01T10:50:00.000Z",
   "pausedAt": null, "pausedSeconds": 0, "endedAt": null, "outcome": null,
+  "workMinutes": 50, "breakMinutes": 10, "skippedBreaks": [3300],
   "createdAt": "…Z", "updatedAt": "…Z", "deletedAt": null }
 ```
 
@@ -537,9 +538,28 @@ on delete cascade).
   `startedAt` (it may be after `plannedEnd`).
 - `outcome`: `"finished"` | `"abandoned"` | `null` (default). It is set
   **exactly** when `endedAt` is set.
+- **Work / break plan** (pomodoro, migration
+  `20261204120000_focus_session_plan.sql`, additive): `workMinutes` integer
+  1–1440, `breakMinutes` integer 0–1440 (0 = no breaks), both set or both
+  `null`; `skippedBreaks` array of integers ≥ 0 (focused seconds since the
+  start, pauses excluded, at which "Skip break" cut a break short; at most
+  1440, returned sorted). `null` plan = a plain timer. With a plan, a missing
+  or `null` `skippedBreaks` is stored as `[]`; without one it must be `null`,
+  missing or `[]`.
+  - **Responses always carry the three fields** (`null` when the session
+    has no plan).
+  - **Older apps** that do not send the keys keep working: a write with
+    **none** of the three keys keeps the stored plan (it is not cleared), so
+    an older device pausing or finishing a session does not wipe the plan
+    another device wrote. Sending the keys (even `null`) sets them.
+  - Table columns `work_minutes`, `break_minutes`, `skipped_breaks integer[]`
+    (nullable), checks `focus_sessions_plan_work_minutes_check`,
+    `focus_sessions_plan_break_minutes_check`,
+    `focus_sessions_plan_pair_check`,
+    `focus_sessions_plan_skipped_breaks_check`.
 - Any violation → `400 invalid_input` (the table has the same checks).
-- Pause, resume, finish and abandon are plain writes of the whole session with
-  a newer `updatedAt` (LWW); `DELETE` tombstones it.
+- Pause, resume, finish, abandon and "Skip break" are plain writes of the
+  whole session with a newer `updatedAt` (LWW); `DELETE` tombstones it.
 - One active session per account is enforced by the app, not the server (two
   devices may sync two active sessions; the client shows the newest).
 

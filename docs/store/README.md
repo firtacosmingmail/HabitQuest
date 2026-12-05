@@ -2,7 +2,8 @@
 
 Drafts for the first Google Play (closed testing / alpha) and App Store
 Connect (TestFlight) setup. Used by [`docs/RELEASE_CHECKLIST.md`](../RELEASE_CHECKLIST.md).
-Replace `{{DEVELOPER_NAME}}` and `{{CONTACT_EMAIL}}` before pasting anything.
+Developer name: **VV Software** (Romania). Contact email:
+**vvsoftware2022@gmail.com**.
 
 | File | Where it goes |
 |---|---|
@@ -21,8 +22,9 @@ to goals, Export my plan). No purchases and no AI; the free version shows
 AdMob ads. Don't present a paid plan or AI as available; the only Pro
 mention is the setup's "Coming with Pro" card (no price).
 
-The privacy policy draft is [`confirm-pages/privacy.html`](../../confirm-pages/privacy.html)
-(**not published**; publishing is a separate, approved step in the release
-checklist).
+The privacy policy is [`confirm-pages/privacy.html`](../../confirm-pages/privacy.html),
+served at **<https://csmf.ro/perseveo/privacy>** from the csmf.ro web app
+(`apps/web/public/perseveo/privacy.html` in that repo, CSS inlined; live once
+that change is deployed).
 Keep these files in step with it when the app's data use changes (new SDK,
 new synced field, analytics, etc.).

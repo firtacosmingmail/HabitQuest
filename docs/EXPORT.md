@@ -89,7 +89,7 @@ docs/PROJECTS.md, docs/FOCUS.md and `supabase/API.md`):
 | `consistentActions` | `id`, `goalId`, `text`, `sortOrder`, `createdAt`, `updatedAt`, `deletedAt` | by `sortOrder` |
 | `sessionMarks` | `timeBlockId`, `date`, `attended`, `updatedAt`, `deletedAt` | by `date`, then block |
 | `sessionOverrides` | `timeBlockId`, `date` (the session's original day), `kind` (`moved` / `shrunk` / `skipped`), `newDate`, `startTime`, `endTime` (only for `moved`, else `null`), `updatedAt`, `deletedAt` | by `date`, then block |
-| `focusSessions` | `id`, `timeBlockId`, `date`, `startedAt`, `plannedEnd`, `pausedAt`, `pausedSeconds`, `endedAt`, `outcome` (`finished` / `abandoned` / `null` while active), `createdAt`, `updatedAt`, `deletedAt` | by `startedAt` |
+| `focusSessions` | `id`, `timeBlockId`, `date`, `startedAt`, `plannedEnd`, `pausedAt`, `pausedSeconds`, `endedAt`, `outcome` (`finished` / `abandoned` / `null` while active), `workMinutes`, `breakMinutes`, `skippedBreaks` (the work / break plan; `null` = none, a plain timer; absent in exports made before 2026-12-04, which still read), `createdAt`, `updatedAt`, `deletedAt` | by `startedAt` |
 | `goalProfiles` | `id`, `goalId`, `goalType`, `obstacles` (option ids), `obstacleNote`, `helps` (option ids), `createdAt`, `updatedAt`, `deletedAt` | in goal order |
 | `habits` | the habit (below) plus `checkIns` | by `createdAt` |
 

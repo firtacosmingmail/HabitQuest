@@ -320,6 +320,58 @@ export function validateSessionMark(body: unknown, pathId?: string): SessionMark
   };
 }
 
+/** Focus plan bounds (mirror the focus_sessions_plan_* checks). */
+export const MAX_PLAN_MINUTES = 1440;
+export const MAX_SKIPPED_BREAKS = 1440;
+
+type FocusPlanFields = Pick<FocusSession, "workMinutes" | "breakMinutes" | "skippedBreaks">;
+
+/**
+ * The work / break plan of a focus session. All three keys absent (an older
+ * app): `{}`, so the server keeps the stored plan. Otherwise `workMinutes`
+ * (1–1440) and `breakMinutes` (0–1440) are both numbers or both null (no
+ * plan, a plain timer); `skippedBreaks` (focused seconds, ≥ 0, sorted) needs
+ * a plan, and defaults to `[]` with one, `null` without.
+ */
+function focusPlan(b: JsonObject): FocusPlanFields {
+  const work = b.workMinutes;
+  const rest = b.breakMinutes;
+  const skips = b.skippedBreaks;
+  if (work === undefined && rest === undefined && skips === undefined) return {};
+  const minutes = (v: unknown, field: string, min: number): number | null => {
+    if (v === undefined || v === null) return null;
+    if (typeof v !== "number" || !Number.isInteger(v) || v < min || v > MAX_PLAN_MINUTES) {
+      throw invalidInput(`${field} must be an integer from ${min} to ${MAX_PLAN_MINUTES} or null`);
+    }
+    return v;
+  };
+  const workMinutes = minutes(work, "workMinutes", 1);
+  const breakMinutes = minutes(rest, "breakMinutes", 0);
+  if ((workMinutes === null) !== (breakMinutes === null)) {
+    throw invalidInput("workMinutes and breakMinutes must both be set or both be null");
+  }
+  if (skips !== undefined && skips !== null) {
+    if (!Array.isArray(skips) || skips.length > MAX_SKIPPED_BREAKS) {
+      throw invalidInput(
+        `skippedBreaks must be an array of at most ${MAX_SKIPPED_BREAKS} integers or null`,
+      );
+    }
+    for (const s of skips) {
+      if (typeof s !== "number" || !Number.isInteger(s) || s < 0 || s > MAX_POSITION) {
+        throw invalidInput("skippedBreaks must hold non-negative 32-bit integers");
+      }
+    }
+    if (workMinutes === null && skips.length > 0) {
+      throw invalidInput("skippedBreaks needs workMinutes and breakMinutes");
+    }
+  }
+  if (workMinutes === null) {
+    return { workMinutes: null, breakMinutes: null, skippedBreaks: null };
+  }
+  const list = Array.isArray(skips) ? [...(skips as number[])].sort((x, y) => x - y) : [];
+  return { workMinutes, breakMinutes, skippedBreaks: list };
+}
+
 /**
  * Mirrors the checks of public.focus_sessions: plannedEnd after startedAt;
  * endedAt (when set) not before startedAt; an outcome exactly when ended; a
@@ -364,6 +416,7 @@ export function validateFocusSession(body: unknown, pathId?: string): FocusSessi
     pausedSeconds,
     endedAt,
     outcome: outcome as FocusOutcome | null,
+    ...focusPlan(b),
     createdAt: timestamp(b, "createdAt"),
     updatedAt: timestamp(b, "updatedAt"),
     deletedAt: optionalTimestamp(b, "deletedAt"),

@@ -297,6 +297,7 @@ class WidgetBridge {
       enabled: true,
       data: data.value,
       active: focus.active,
+      planOf: focus.planOf,
       hasFocusSession: focus.hasFocusSession,
       now: _now(),
     );

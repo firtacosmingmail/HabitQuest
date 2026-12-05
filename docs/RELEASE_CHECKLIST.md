@@ -24,8 +24,8 @@ up in your shell history); `gh secret set NAME < file` reads a file.
 
 Store texts, Data safety / privacy-label answers, content rating notes and the
 export-compliance reasoning are drafted in [`docs/store/`](store/). The privacy
-policy draft is [`confirm-pages/privacy.html`](../confirm-pages/privacy.html)
-(not published yet).
+policy is [`confirm-pages/privacy.html`](../confirm-pages/privacy.html),
+served at <https://csmf.ro/perseveo/privacy> (from the csmf.ro web app).
 
 ---
 
@@ -43,9 +43,10 @@ policy draft is [`confirm-pages/privacy.html`](../confirm-pages/privacy.html)
 - [ ] **Google Cloud project** used for Google sign-in (the one that holds
   the iOS/web OAuth clients already in `ios/Runner/Info.plist`, project number
   `900722726819`, "Perseveo"). Free. You need access to it for steps 2.7 and 2.10.
-- [ ] **Decide the developer name and contact email** shown on the store
-  listings and in the privacy policy (they replace `{{DEVELOPER_NAME}}` and
-  `{{CONTACT_EMAIL}}` in `confirm-pages/privacy.html` and `docs/store/`).
+- [x] **Decide the developer name and contact email** shown on the store
+  listings and in the privacy policy: **VV Software** (Romania),
+  **vvsoftware2022@gmail.com** (filled in `confirm-pages/privacy.html` and
+  `docs/store/`).
 
 ## 2. Android (Google Play)
 
@@ -84,9 +85,8 @@ policy draft is [`confirm-pages/privacy.html`](../confirm-pages/privacy.html)
   (2.8).
 - [ ] **2.5 Fill in *App content*** (Play Console → *Policy → App content*),
   using the drafts in `docs/store/`:
-  - [ ] Privacy policy URL: the published `privacy.html` (published in the
-    next task; the expected URL is
-    `https://firtacosmingmail.github.io/Perseveo/privacy.html`).
+  - [ ] Privacy policy URL: `https://csmf.ro/perseveo/privacy` (check it
+    loads first: it is live once the csmf.ro change is deployed).
   - [ ] Ads: **Yes, my app contains ads**.
   - [ ] App access: sign-in is required. Give reviewers a **test account**
     (email + password) you create for them in the app; see
@@ -274,8 +274,9 @@ policy draft is [`confirm-pages/privacy.html`](../confirm-pages/privacy.html)
 
 ## 5. First release
 
-- [ ] **5.1 Privacy policy published** (fill the placeholders, then publish
-  `confirm-pages/privacy.html` to gh-pages) and its URL entered in Play
+- [ ] **5.1 Privacy policy published** at `https://csmf.ro/perseveo/privacy`
+  (the csmf.ro repo's `perseveo-privacy-policy` branch, deployed with csmf.ro;
+  `curl -sI https://csmf.ro/perseveo/privacy` gives 200) and its URL entered in Play
   Console (2.5) and App Store Connect (3.6).
 - [ ] **5.2 First AAB is in Closed testing → Alpha** (2.8), and the
   app-signing SHA-1 OAuth client exists (2.7).

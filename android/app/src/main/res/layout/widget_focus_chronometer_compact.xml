@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The Focus widget's countdown in the one-row (compact) layout
+     (FocusWidget.kt): like widget_focus_chronometer, but wrapping its text and
+     without font padding, so it sits on the right of a 1-row widget. Base,
+     colour and size are set from code. -->
+<Chronometer xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/focus_chronometer"
+    android:layout_width="wrap_content"
+    android:layout_height="wrap_content"
+    android:countDown="true"
+    android:fontFeatureSettings="tnum"
+    android:gravity="end|center_vertical"
+    android:includeFontPadding="false"
+    android:maxLines="1"
+    android:textColor="@color/widget_on_surface"
+    android:textSize="26sp"
+    android:textStyle="bold" />

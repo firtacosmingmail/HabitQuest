@@ -1,3 +1,5 @@
+import 'package:flutter/foundation.dart' show listEquals;
+
 import '../../../core/utils/dates.dart';
 import '../../projects/models/json.dart';
 
@@ -52,6 +54,20 @@ class FocusSession {
   /// `null` while active.
   final FocusOutcome? outcome;
 
+  /// The work phase length captured at start (synced phase plan, docs/FOCUS.md
+  /// "Work and break phases"). `null`: no synced plan (a session from before
+  /// the plan was synced, or written by an older app): the app falls back to
+  /// the device-local plan, else runs it as a plain timer.
+  final int? workMinutes;
+
+  /// The break length captured at start (0 = no breaks). `null` exactly
+  /// when [workMinutes] is.
+  final int? breakMinutes;
+
+  /// Focused seconds (since the start, pauses excluded) at which "Skip
+  /// break" cut a break short, ascending. Empty without a plan.
+  final List<int> skippedBreaks;
+
   final DateTime createdAt;
 
   /// Last change (UTC), last-write-wins.
@@ -70,10 +86,17 @@ class FocusSession {
     this.pausedSeconds = 0,
     DateTime? endedAt,
     this.outcome,
+    this.workMinutes,
+    int? breakMinutes,
+    List<int> skippedBreaks = const [],
     required DateTime createdAt,
     required DateTime updatedAt,
     DateTime? deletedAt,
-  }) : date = dateOnly(date),
+  }) : breakMinutes = workMinutes == null ? null : (breakMinutes ?? 0),
+       skippedBreaks = workMinutes == null
+           ? const []
+           : List.unmodifiable([...skippedBreaks]..sort()),
+       date = dateOnly(date),
        startedAt = startedAt.toUtc(),
        plannedEnd = plannedEnd.toUtc(),
        pausedAt = pausedAt?.toUtc(),
@@ -92,6 +115,9 @@ class FocusSession {
   bool get isRunning => isActive && pausedAt == null;
 
   bool get isEnded => endedAt != null;
+
+  /// Carries a synced phase plan ([workMinutes] / [breakMinutes]).
+  bool get hasPlan => workMinutes != null;
 
   /// The length it was planned for (the block's length unless started with
   /// a custom duration): [plannedEnd] − [startedAt] − every pause so far.
@@ -125,6 +151,9 @@ class FocusSession {
     int? pausedSeconds,
     DateTime? Function()? endedAt,
     FocusOutcome? Function()? outcome,
+    int? workMinutes,
+    int? breakMinutes,
+    List<int>? skippedBreaks,
     DateTime? updatedAt,
     DateTime? Function()? deletedAt,
   }) => FocusSession(
@@ -137,6 +166,9 @@ class FocusSession {
     pausedSeconds: pausedSeconds ?? this.pausedSeconds,
     endedAt: endedAt != null ? endedAt() : this.endedAt,
     outcome: outcome != null ? outcome() : this.outcome,
+    workMinutes: workMinutes ?? this.workMinutes,
+    breakMinutes: breakMinutes ?? this.breakMinutes,
+    skippedBreaks: skippedBreaks ?? this.skippedBreaks,
     createdAt: createdAt,
     updatedAt: updatedAt ?? this.updatedAt,
     deletedAt: deletedAt != null ? deletedAt() : this.deletedAt,
@@ -153,14 +185,26 @@ class FocusSession {
     'pausedSeconds': pausedSeconds,
     'endedAt': formatOptionalTimestamp(endedAt),
     'outcome': outcome?.name,
+    // Always sent (null = no plan); an absent key means an older writer.
+    'workMinutes': workMinutes,
+    'breakMinutes': breakMinutes,
+    'skippedBreaks': hasPlan ? skippedBreaks : null,
     'createdAt': formatTimestamp(createdAt),
     'updatedAt': formatTimestamp(updatedAt),
     'deletedAt': formatOptionalTimestamp(deletedAt),
   };
 
+  /// Reads the contract JSON; the plan keys are optional (records written
+  /// before the plan was synced, older servers and apps).
   factory FocusSession.fromJson(Map<String, dynamic> json) {
     final outcome = json['outcome'] as String?;
     return FocusSession(
+      workMinutes: (json['workMinutes'] as num?)?.toInt(),
+      breakMinutes: (json['breakMinutes'] as num?)?.toInt(),
+      skippedBreaks: [
+        for (final v in (json['skippedBreaks'] as List? ?? const []))
+          if (v is num) v.toInt(),
+      ],
       id: json['id'] as String,
       timeBlockId: json['timeBlockId'] as String,
       date: parseDateKey(json['date'] as String),
@@ -194,6 +238,9 @@ class FocusSession {
       other.pausedSeconds == pausedSeconds &&
       other.endedAt == endedAt &&
       other.outcome == outcome &&
+      other.workMinutes == workMinutes &&
+      other.breakMinutes == breakMinutes &&
+      listEquals(other.skippedBreaks, skippedBreaks) &&
       other.createdAt == createdAt &&
       other.updatedAt == updatedAt &&
       other.deletedAt == deletedAt;
@@ -209,6 +256,9 @@ class FocusSession {
     pausedSeconds,
     endedAt,
     outcome,
+    workMinutes,
+    breakMinutes,
+    Object.hashAll(skippedBreaks),
     createdAt,
     updatedAt,
     deletedAt,

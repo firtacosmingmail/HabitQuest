@@ -47,8 +47,24 @@ Today opens Profile.
   session of a time block; pause, resume, finish early or stop. It is
   stored as timestamps, so it survives the app being killed, and a
   "Block done" notification fires at the planned end. Focusing for at least
-  half the block and at least 10 minutes marks the session attended.
+  half the block and at least 10 minutes marks the session attended (elapsed
+  session time minus pauses, **breaks included**).
   Contract: [docs/FOCUS.md](docs/FOCUS.md).
+  **Work and breaks (pomodoro):** the block runs as cycles of work then
+  break (default **50 / 10**, set in Settings › Focus timer: work 10–120
+  min, break 0–30 min, break 0 = one plain timer), the last phase cut at
+  the block end. `/focus` shows the phase (Work / Break), its countdown,
+  the cycle ("Cycle 2 of 3") and the time left in the block, with **Skip
+  break** during a break; "Break time — 10 min" / "Back to work"
+  notifications fire at each phase change, and the Focus widget counts
+  down the current phase. The lengths are set per device and captured
+  into the session when it starts (a change mid-session does not shift
+  it); the session's plan (`workMinutes`, `breakMinutes`,
+  `skippedBreaks`) **syncs**, so another device shows the same phases and
+  a Skip break on one device moves them on the others. Sessions from
+  before the plan synced fall back to the device-local plan; older app
+  builds keep syncing (they see a plain timer). Phases are derived from
+  the session's timestamps, never a counter.
 - **Plans change** (the missed-block sheet): when a block's session ended
   with no attended mark and no focus session, the next app open shows "Plans
   change. What would help with this block now?" with **Move it** (up to
@@ -467,7 +483,7 @@ included):
 |---|---|---|
 | `project:<projectId>\|<timeBlockId>\|<yyyy-MM-dd>` (session start) | Plain tap or **Start focus** | `/focus/start?block=…&date=…` |
 | `project:<projectId>` (lead, deadline, task) | Plain tap | The project |
-| `focus:<sessionId>` ("Block done") | Plain tap | `/focus` |
+| `focus:<sessionId>` ("Block done", "Break time — N min", "Back to work") | Plain tap | `/focus` |
 | A habit id | Plain tap | Nothing (the app opens) |
 
 With the flag off, payloads are `project:<projectId>`, there is no action
@@ -1850,6 +1866,33 @@ supabase functions deploy profile auth-change-password account-delete --no-verif
 supabase functions deploy projects goals time-blocks plan-tasks consistent-actions session-marks --no-verify-jwt
 # or all at once (uses config.toml): supabase functions deploy
 ```
+
+**Deploy status (focus plan sync: the work / break plan on
+`focus_sessions`): deployed: yes, live since 2026-12-03** on
+`fwikodmrfoorbstmkedx`. Migration
+`20261204120000_focus_session_plan.sql` adds three nullable columns
+(`work_minutes`, `break_minutes`, `skipped_breaks integer[]`) with named
+checks `focus_sessions_plan_*` and replaces `upsert_focus_session` (same
+signature) so a write without the plan keys keeps the stored plan; the
+`focus-sessions` function accepts and returns the fields (contract:
+`supabase/API.md` "FocusSession"). Additive: old app builds keep syncing
+(they omit the keys; `null` plan = plain timer). The new app also works
+against the old backend (it keeps its local plan when a pull lacks one),
+and the plan now reaches other devices. Commands used:
+
+```sh
+supabase db push --project-ref fwikodmrfoorbstmkedx --dry-run --skip-vault   # must list ONLY 20261204120000_focus_session_plan.sql
+supabase db push --project-ref fwikodmrfoorbstmkedx --skip-vault
+supabase migration list --project-ref fwikodmrfoorbstmkedx
+supabase functions deploy focus-sessions --project-ref fwikodmrfoorbstmkedx --no-verify-jwt
+supabase functions list --project-ref fwikodmrfoorbstmkedx
+```
+
+Checked after the deploy: the dry run listed only
+`20261204120000_focus_session_plan.sql`; `migration list` shows local and
+remote matching (14 migrations); `focus-sessions` is ACTIVE (version 2,
+`verify_jwt` false); `focus-sessions`, `habits` and `check-ins` answer 401
+without a token.
 
 **Deploy status (Release A: focus timer, missed block, goal habits,
 onboarding): deployed: yes, live since 2026-12-01** on

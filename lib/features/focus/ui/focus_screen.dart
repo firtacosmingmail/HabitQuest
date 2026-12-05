@@ -9,15 +9,18 @@ import '../../../core/router/app_routes.dart';
 import '../../../core/widgets/message_view.dart';
 import '../../../domain/providers.dart';
 import '../domain/focus_events.dart';
+import '../domain/focus_phases.dart';
 import '../domain/focus_rules.dart';
 import '../focus_providers.dart';
 import '../models/focus_session.dart';
 
 /// The focus timer at `/focus`, and `/focus/start?block=<id>&date=<yyyy-MM-dd>`
 /// which starts a session on that block session first (when none is
-/// active). Shows the block label, the time remaining, pause / resume and
-/// finish early. Everything is derived from the stored timestamps, so the
-/// screen can be closed and reopened at any time.
+/// active). Shows the block label, the current phase (Work / Break, with
+/// its countdown and the cycle, e.g. "Cycle 2 of 3"), the time left in the
+/// block, pause / resume, "Skip break" during a break and finish early.
+/// Everything is derived from the stored timestamps and the session's phase
+/// plan, so the screen can be closed and reopened at any time.
 class FocusScreen extends ConsumerStatefulWidget {
   /// `/focus/start`: the block and day to start ([startDate] defaults to
   /// today).
@@ -154,11 +157,13 @@ class _FocusScreenState extends ConsumerState<FocusScreen> {
     if (active != null) {
       body = _Running(
         session: active,
+        phase: service.phaseOf(active, now),
         label: service.labelOf(active.timeBlockId),
         now: now,
         busy: _busy,
         onPause: () => _run(service.pause),
         onResume: () => _run(service.resume),
+        onSkipBreak: () => _run(service.skipBreak),
         onFinish: () => _run(service.finish),
         onStop: () => _run(service.abandon),
       );
@@ -217,21 +222,27 @@ class _FocusScreenState extends ConsumerState<FocusScreen> {
 
 class _Running extends StatelessWidget {
   final FocusSession session;
+
+  /// The current phase (`null` only for a zero-length session).
+  final FocusPhaseState? phase;
   final String label;
   final DateTime now;
   final bool busy;
   final VoidCallback onPause;
   final VoidCallback onResume;
+  final VoidCallback onSkipBreak;
   final VoidCallback onFinish;
   final VoidCallback onStop;
 
   const _Running({
     required this.session,
+    required this.phase,
     required this.label,
     required this.now,
     required this.busy,
     required this.onPause,
     required this.onResume,
+    required this.onSkipBreak,
     required this.onFinish,
     required this.onStop,
   });
@@ -251,84 +262,139 @@ class _Running extends StatelessWidget {
     final muted = theme.textTheme.bodyMedium?.copyWith(
       color: theme.colorScheme.onSurfaceVariant,
     );
+    final p = phase;
+    final phased = p != null && p.hasPhases;
+    final onBreak = phased && p.phase.isBreak;
+    final phaseEnd = p == null ? s.plannedEnd : focusWallTime(s, p.phase.end);
 
-    return Padding(
-      padding: const EdgeInsets.all(24),
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          Text(
-            label,
-            key: const ValueKey('focus-label'),
-            textAlign: TextAlign.center,
-            style: theme.textTheme.headlineSmall,
-          ),
-          const SizedBox(height: 8),
-          Text(
-            // The same time the "Block done" notification is scheduled for.
-            s.isPaused
-                ? 'Paused'
-                : 'Until ${_hhmm(focusNotificationTime(s.plannedEnd))}',
-            key: const ValueKey('focus-status'),
-            style: muted,
-          ),
-          const SizedBox(height: 32),
-          Text(
-            formatCountdown(remaining),
-            key: const ValueKey('focus-remaining'),
-            style: theme.textTheme.displayLarge?.copyWith(
-              fontFeatures: const [FontFeature.tabularFigures()],
+    return Center(
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.all(24),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              label,
+              key: const ValueKey('focus-label'),
+              textAlign: TextAlign.center,
+              style: theme.textTheme.headlineSmall,
             ),
-          ),
-          const SizedBox(height: 16),
-          ClipRRect(
-            borderRadius: BorderRadius.circular(99),
-            child: LinearProgressIndicator(value: progress, minHeight: 6),
-          ),
-          const SizedBox(height: 16),
-          Text(
-            counts
-                ? 'Finishing now counts as attended.'
-                : 'Counts as attended after ${needed.inMinutes} min of focus.',
-            key: const ValueKey('focus-rule'),
-            textAlign: TextAlign.center,
-            style: muted,
-          ),
-          const SizedBox(height: 32),
-          Wrap(
-            alignment: WrapAlignment.center,
-            spacing: 12,
-            runSpacing: 12,
-            children: [
-              if (s.isPaused)
-                FilledButton.icon(
-                  key: const ValueKey('focus-resume'),
-                  onPressed: busy ? null : onResume,
-                  icon: const Icon(Icons.play_arrow_rounded),
-                  label: const Text('Resume'),
-                )
-              else
-                FilledButton.tonalIcon(
-                  key: const ValueKey('focus-pause'),
-                  onPressed: busy ? null : onPause,
-                  icon: const Icon(Icons.pause_rounded),
-                  label: const Text('Pause'),
+            if (phased) ...[
+              const SizedBox(height: 16),
+              Text(
+                onBreak ? 'Break' : 'Work',
+                key: const ValueKey('focus-phase'),
+                style: theme.textTheme.titleLarge?.copyWith(
+                  color: onBreak
+                      ? theme.colorScheme.tertiary
+                      : theme.colorScheme.primary,
                 ),
-              OutlinedButton.icon(
-                key: const ValueKey('focus-finish'),
-                onPressed: busy ? null : onFinish,
-                icon: const Icon(Icons.check_rounded),
-                label: const Text('Finish early'),
+              ),
+              const SizedBox(height: 2),
+              Text(
+                onBreak
+                    ? 'Rest your eyes. Work picks up again on its own.'
+                    : 'Cycle ${p.phase.cycle} of ${p.cycles}',
+                key: const ValueKey('focus-cycle'),
+                textAlign: TextAlign.center,
+                style: muted,
               ),
             ],
-          ),
-          const SizedBox(height: 8),
-          TextButton(
-            key: const ValueKey('focus-stop'),
-            onPressed: busy ? null : onStop,
-            child: const Text('Stop without counting it'),
-          ),
-        ],
+            const SizedBox(height: 24),
+            Text(
+              formatCountdown(p?.phaseRemaining ?? remaining),
+              key: const ValueKey('focus-remaining'),
+              style: theme.textTheme.displayLarge?.copyWith(
+                fontFeatures: const [FontFeature.tabularFigures()],
+              ),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              // The same time the phase / "Block done" notification is
+              // scheduled for.
+              s.isPaused
+                  ? 'Paused'
+                  : 'Until ${formatClock(focusNotificationTime(phaseEnd))}',
+              key: const ValueKey('focus-status'),
+              style: muted,
+            ),
+            if (phased) ...[
+              const SizedBox(height: 4),
+              Text.rich(
+                TextSpan(
+                  children: [
+                    TextSpan(
+                      text: formatCountdown(remaining),
+                      style: const TextStyle(
+                        fontFeatures: [FontFeature.tabularFigures()],
+                      ),
+                    ),
+                    const TextSpan(text: ' left in the block'),
+                  ],
+                ),
+                key: const ValueKey('focus-block-left'),
+                style: muted,
+              ),
+            ],
+            const SizedBox(height: 16),
+            ClipRRect(
+              borderRadius: BorderRadius.circular(99),
+              child: LinearProgressIndicator(value: progress, minHeight: 6),
+            ),
+            const SizedBox(height: 16),
+            Text(
+              counts
+                  ? 'Finishing now counts as attended.'
+                  : 'Counts as attended after ${needed.inMinutes} min of focus.',
+              key: const ValueKey('focus-rule'),
+              textAlign: TextAlign.center,
+              style: muted,
+            ),
+            const SizedBox(height: 32),
+            Wrap(
+              alignment: WrapAlignment.center,
+              spacing: 12,
+              runSpacing: 12,
+              children: [
+                if (s.isPaused)
+                  FilledButton.icon(
+                    key: const ValueKey('focus-resume'),
+                    onPressed: busy ? null : onResume,
+                    icon: const Icon(Icons.play_arrow_rounded),
+                    label: const Text('Resume'),
+                  )
+                else
+                  FilledButton.tonalIcon(
+                    key: const ValueKey('focus-pause'),
+                    onPressed: busy ? null : onPause,
+                    icon: const Icon(Icons.pause_rounded),
+                    label: const Text('Pause'),
+                  ),
+                OutlinedButton.icon(
+                  key: const ValueKey('focus-finish'),
+                  onPressed: busy ? null : onFinish,
+                  icon: const Icon(Icons.check_rounded),
+                  label: const Text('Finish early'),
+                ),
+              ],
+            ),
+            if (onBreak) ...[
+              const SizedBox(height: 8),
+              TextButton.icon(
+                key: const ValueKey('focus-skip-break'),
+                onPressed: busy ? null : onSkipBreak,
+                icon: const Icon(Icons.skip_next_rounded),
+                label: const Text('Skip break'),
+              ),
+            ],
+            const SizedBox(height: 8),
+            TextButton(
+              key: const ValueKey('focus-stop'),
+              onPressed: busy ? null : onStop,
+              child: const Text('Stop without counting it'),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -372,10 +438,4 @@ class _Ended extends StatelessWidget {
       action: FilledButton(onPressed: onDone, child: const Text('Done')),
     );
   }
-}
-
-String _hhmm(DateTime t) {
-  final l = t.toLocal();
-  return '${l.hour.toString().padLeft(2, '0')}:'
-      '${l.minute.toString().padLeft(2, '0')}';
 }

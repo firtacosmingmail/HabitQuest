@@ -9,38 +9,29 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600&family=Nunito:wght@400;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="style.css?v=2">
 </head>
 <!--
-  DRAFT. Before publishing, replace every {{PLACEHOLDER}}:
-    {{DEVELOPER_NAME}}  the developer / company name shown on the store listings
-    {{CONTACT_EMAIL}}   the privacy contact email
-    {{EFFECTIVE_DATE}}  the date this version takes effect, e.g. 1 December 2026
-    {{COUNTRY}}         the developer's country (for the "who we are" section)
-  The data described below matches the app as of local main d94aea2
-  (Release A: Supabase account + sync of habits, projects, goals, plan
-  tasks, time blocks, session marks, focus sessions, session overrides and
-  goal setup answers; game state and quote loves; Google AdMob with UMP
-  consent and ATT for free accounts; local notifications incl. exact alarms
-  on Android; home-screen widgets; on-device "Export my plan"; in-app
-  account deletion). Update this page whenever the app starts collecting
+  Published at https://csmf.ro/perseveo/privacy (a self-contained copy with
+  this file's CSS inlined lives in the csmf.ro repo:
+  apps/web/public/perseveo/privacy.html). Edit both together.
+  Matches the app as of main 8d0d178 (Release A + the synced focus
+  work/break plan). Update this page whenever the app starts collecting
   something new.
-  NOT PUBLISHED. Publishing is a separate, approved step (release checklist).
-  Do not copy this file to gh-pages from a docs task.
 -->
 <body class="doc-page">
   <main class="card doc">
     <div class="mascot" aria-hidden="true">🦉</div>
     <h1>Privacy policy</h1>
-    <p class="updated">Perseveo · effective {{EFFECTIVE_DATE}}</p>
+    <p class="updated">Perseveo · effective 3 December 2026</p>
 
     <p>Perseveo (“the app”) helps you finish a goal: you plan it, book time
     for it, get reminded, focus with a timer and keep the habits that serve
     it. It runs on iOS, Android and the web and is made by
-    <strong>{{DEVELOPER_NAME}}</strong> (“we”, “us”). This policy
+    <strong>VV Software</strong> (“we”, “us”). This policy
     explains what data the app handles, why, who else receives it, and the
     choices you have. If you have a question, write to
-    <a href="mailto:{{CONTACT_EMAIL}}">{{CONTACT_EMAIL}}</a>.</p>
+    <a href="mailto:vvsoftware2022@gmail.com">vvsoftware2022@gmail.com</a>.</p>
 
     <h2>The short version</h2>
     <ul>
@@ -95,8 +86,10 @@
         sessions you marked as attended.</li>
       <li><strong>Focus sessions</strong>: each time you run the focus timer
         on a block, which block and day it was for, when it started, when it
-        was planned to end, its pauses, when it ended and whether you
-        finished it or stopped it.</li>
+        was planned to end, its pauses, its work and break lengths (for
+        example 50 / 10 minutes), when you skipped a break, when it ended
+        and whether you finished it or stopped it. Your default work and
+        break lengths in Settings stay on your device.</li>
       <li><strong>Session changes</strong>: when a block passes without you
         and you choose what to do with it, which session it was and your
         choice (moved to another day and time, done as a short 10-minute
@@ -179,7 +172,8 @@
     <h2>5. Reminders and notifications</h2>
     <p>All reminders are <strong>local notifications</strong> scheduled on
     your device: 15 minutes before a time block and at its start (with a
-    “Start focus” button), when a focus session ends, before a goal's
+    “Start focus” button), when a focus break starts or work picks up
+    again, when a focus session ends, before a goal's
     deadline, the day before a plan task is due, and at your habits'
     reminder times. They are not sent through our servers or any push
     service. On Android the app uses exact alarms (“Alarms &amp; reminders”,
@@ -214,7 +208,7 @@
     from that device. Deleting a single goal in the app also deletes its
     setup answers.</p>
     <p>If you can't use the app, email
-    <a href="mailto:{{CONTACT_EMAIL}}?subject=Perseveo%20account%20deletion">{{CONTACT_EMAIL}}</a>
+    <a href="mailto:vvsoftware2022@gmail.com?subject=Perseveo%20account%20deletion">vvsoftware2022@gmail.com</a>
     from the address of your account and ask us to delete it; we will do so
     within 30 days. Backups of the backend roll over and are gone within a
     short period after deletion.</p>
@@ -226,7 +220,7 @@
     some processing. Most of this you can do in the app (edit your name or
     your plan, export your plan, delete your account). For anything else,
     write to
-    <a href="mailto:{{CONTACT_EMAIL}}">{{CONTACT_EMAIL}}</a>. You may also
+    <a href="mailto:vvsoftware2022@gmail.com">vvsoftware2022@gmail.com</a>. You may also
     complain to your local data protection authority.</p>
     <p>Legal bases (GDPR): running the app and syncing your account is
     necessary to provide the service you asked for (contract); personalised
@@ -244,8 +238,8 @@
     date. For significant changes we will also tell you in the app.</p>
 
     <h2>12. Who we are</h2>
-    <p>{{DEVELOPER_NAME}}, {{COUNTRY}}.<br>
-    Contact: <a href="mailto:{{CONTACT_EMAIL}}">{{CONTACT_EMAIL}}</a></p>
+    <p>VV Software, Romania.<br>
+    Contact: <a href="mailto:vvsoftware2022@gmail.com">vvsoftware2022@gmail.com</a></p>
 
     <div class="brand">Perseveo</div>
   </main>

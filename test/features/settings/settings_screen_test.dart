@@ -2,6 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:habit_quest/core/config/feature_flags.dart';
 import 'package:habit_quest/data/sync/string_store.dart';
+import 'package:habit_quest/features/focus/data/focus_local_store.dart';
+import 'package:habit_quest/features/focus/domain/focus_phases.dart';
+import 'package:habit_quest/features/focus/focus_providers.dart';
 import 'package:habit_quest/features/notifications/notifications_providers.dart';
 import 'package:habit_quest/features/notifications/scheduler/fake_notification_scheduler.dart';
 import 'package:habit_quest/features/projects/notifications/project_notification_settings.dart';
@@ -141,6 +144,70 @@ void main() {
       await tester.pumpAndSettle();
       expect(store.value.workSplits || store.value.workSplitLeads, isFalse);
       expect(key('settings-exact-alarms-warning'), findsNothing);
+    });
+  });
+
+  group('Focus timer lengths', () {
+    Future<FocusLocalStore> pump(
+      WidgetTester tester, {
+      FeatureFlags flags = FeatureFlags.all,
+    }) async {
+      tester.view.physicalSize = const Size(420, 2000);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final store = FocusLocalStore(MemoryStringStore());
+      await pumpHabitQuestApp(
+        tester,
+        initialLocation: '/profile/settings',
+        overrides: [
+          featureFlagsProvider.overrideWithValue(flags),
+          focusLocalStoreProvider.overrideWithValue(store),
+        ],
+      );
+      return store;
+    }
+
+    String value(WidgetTester tester, String k) =>
+        tester.widget<Text>(key(k)).data!;
+
+    testWidgets('defaults 50 / 10; steps of 5 stored locally', (tester) async {
+      final store = await pump(tester);
+      expect(value(tester, 'settings-focus-work-value'), '50 min');
+      expect(value(tester, 'settings-focus-break-value'), '10 min');
+
+      await tester.tap(key('settings-focus-work-minus'));
+      await tester.pumpAndSettle();
+      await tester.tap(key('settings-focus-break-plus'));
+      await tester.pumpAndSettle();
+      expect(value(tester, 'settings-focus-work-value'), '45 min');
+      expect(value(tester, 'settings-focus-break-value'), '15 min');
+      expect(
+        store.settings,
+        const FocusTimerSettings(workMinutes: 45, breakMinutes: 15),
+      );
+    });
+
+    testWidgets('break down to 0 means no breaks; the ends are disabled', (
+      tester,
+    ) async {
+      final store = await pump(tester);
+      for (var i = 0; i < 2; i++) {
+        await tester.tap(key('settings-focus-break-minus'));
+        await tester.pumpAndSettle();
+      }
+      expect(value(tester, 'settings-focus-break-value'), 'No breaks');
+      expect(store.settings.hasBreaks, isFalse);
+      expect(
+        tester.widget<IconButton>(key('settings-focus-break-minus')).onPressed,
+        isNull,
+      );
+      expect(find.text('A block runs as one stretch of work.'), findsOneWidget);
+    });
+
+    testWidgets('hidden with the focus timer flag off', (tester) async {
+      await pump(tester, flags: FeatureFlags.off);
+      expect(key('settings-focus-work'), findsNothing);
+      await tester.pump(const Duration(seconds: 1));
     });
   });
 }
