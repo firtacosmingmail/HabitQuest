@@ -747,12 +747,14 @@ Never print or commit it.
 `HabitQuest` to `Perseveo`, so the pages moved from
 `https://firtacosmingmail.github.io/HabitQuest/` (now 404) to
 `https://firtacosmingmail.github.io/Perseveo/`. The repo files use the new
-address. On 2026-12-01 the live project still pointed at the old one:
-`site_url`, the two github.io entries of the redirect allow-list (`uri_allow_list`), and the
-`CONFIRM_SUCCESS_URL` / `CONFIRM_ERROR_URL` secrets (their digests match the
-old URLs). Until they move, the confirmation link lands on a 404 page (the
-email is still confirmed). To move them, auth config first (so the new
-`redirect_to` is allowed), then the secrets:
+address. **Done on the live project on 2026-12-01:** `site_url` and the
+github.io entries of the redirect allow-list (`uri_allow_list`) now point
+to `https://firtacosmingmail.github.io/Perseveo/`, and the
+`CONFIRM_SUCCESS_URL` / `CONFIRM_ERROR_URL` secrets were updated to the
+`/Perseveo/` pages. Checked: `auth-confirm` with a bad token redirects to
+`…/Perseveo/error.html`, which returns 200. The commands used (auth config
+first, so the new `redirect_to` is allowed, then the secrets) are kept
+here for reference and for a rollback:
 
 ```bash
 # 1. token: see above (never print it)
@@ -1290,11 +1292,11 @@ state, and the **Projects** records (projects, goals, plan tasks, time
 blocks, consistent actions, session marks and, since Release A, **focus
 sessions**, **session overrides** and **goal profiles**; see
 docs/PROJECTS.md and supabase/API.md "Projects"). Projects follow exactly
-the same rules as habits below. **The Release A backend is not deployed
-yet**: the `focus_sessions`, `session_overrides` and `goal_profiles`
-migrations and the `focus-sessions`, `session-overrides` and
-`goal-profiles` functions (and `habits.goal_id`) exist as code only, so
-syncing those records fails until the deploy (expected, not a bug). The first Projects backend (targets)
+the same rules as habits below. **The Release A backend is live since
+2026-12-01** (`habits.goal_id`, the `focus_sessions`, `session_overrides`
+and `goal_profiles` tables, the new `focus-sessions`, `session-overrides`
+and `goal-profiles` functions, and the updated `habits` and
+`account-delete`; see [Backend](#backend-supabase) "Deploy status"). The first Projects backend (targets)
 went live on `fwikodmrfoorbstmkedx` on **2026-11-18**; the goals / time
 blocks rework (migration `20261127120000_goals_time_blocks.sql`, functions
 `goals` and `time-blocks`, new `consistent-actions`) is **live since
@@ -1848,6 +1850,31 @@ supabase functions deploy profile auth-change-password account-delete --no-verif
 supabase functions deploy projects goals time-blocks plan-tasks consistent-actions session-marks --no-verify-jwt
 # or all at once (uses config.toml): supabase functions deploy
 ```
+
+**Deploy status (Release A: focus timer, missed block, goal habits,
+onboarding): deployed: yes, live since 2026-12-01** on
+`fwikodmrfoorbstmkedx`. Migrations `20261130120000_habit_goal_link`
+(`habits.goal_id`), `20261201120000_focus_sessions`,
+`20261202093000_session_overrides` and `20261203120000_goal_profiles`
+(additive only: new tables and one nullable column), then the functions
+`focus-sessions`, `session-overrides`, `goal-profiles` (new), `habits`
+(accepts `goalId`) and `account-delete` (empties the new tables). Old app
+builds keep syncing (they never send `goalId`), and `consistent-actions`
+stays. Commands used:
+
+```sh
+supabase db push --project-ref fwikodmrfoorbstmkedx --dry-run --skip-vault   # must list only the pending Release A migrations
+supabase db push --project-ref fwikodmrfoorbstmkedx --skip-vault
+supabase migration list --project-ref fwikodmrfoorbstmkedx
+supabase functions deploy focus-sessions session-overrides goal-profiles habits account-delete --project-ref fwikodmrfoorbstmkedx --no-verify-jwt
+```
+
+Checked after the deploy: `focus-sessions`, `session-overrides`,
+`goal-profiles`, `habits`, `check-ins` and `account-delete` answer 401
+without a token. Note: the first push stopped at `focus_sessions` because
+its named constraint clashed with the auto-named column check
+(`focus_sessions_outcome_check`); it was renamed to
+`focus_sessions_outcome_ended_check` and the rest pushed cleanly.
 
 **Deploy status (Projects rework: goals, project time blocks, text
 consistent actions): live since 2026-11-27.** Migration

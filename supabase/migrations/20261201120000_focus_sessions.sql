@@ -42,7 +42,7 @@ create table public.focus_sessions (
   constraint focus_sessions_planned_end_check check (planned_end > started_at),
   constraint focus_sessions_ended_at_check check (ended_at is null or ended_at >= started_at),
   -- An ended session has an outcome, a running one has none.
-  constraint focus_sessions_outcome_check check ((outcome is null) = (ended_at is null)),
+  constraint focus_sessions_outcome_ended_check check ((outcome is null) = (ended_at is null)),
   -- Only a running session can be paused, never before it started.
   constraint focus_sessions_paused_at_check
     check (paused_at is null or (paused_at >= started_at and ended_at is null)),
