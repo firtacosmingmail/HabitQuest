@@ -1867,6 +1867,38 @@ supabase functions deploy projects goals time-blocks plan-tasks consistent-actio
 # or all at once (uses config.toml): supabase functions deploy
 ```
 
+**Deploy status (functions resync with `main` after PRs #31, #36, #37,
+#38): deployed: yes, live since 2026-12-05** on `fwikodmrfoorbstmkedx`.
+Functions only: the dry run listed no pending migration (the last one,
+`20261204120000_focus_session_plan`, was already live). The live code of
+every function was downloaded (`supabase functions download`) and diffed
+against `main`, including the `_shared` files each one imports. 24 of 25
+differed, almost all only through `_shared` (`supabase.ts`, `mapping.ts`,
+`validation.ts`, `errors.ts`, `resource.ts`, `projects_*`, `auth.ts`,
+`supabase_auth.ts`, `account.ts`, `quotes.ts`). The oldest bundles (auth
+functions, `habits`, `check-ins`, `game-state`, `profile`, `quotes`) predated
+several shared-code changes. One visible change: `auth-register` now passes
+`emailRedirectTo` (the `CONFIRM_SUCCESS_URL` secret, or the hosted
+confirmation page) to sign-up. `focus-sessions` matched live and was not
+redeployed. No live-only functions. Commands used:
+
+```sh
+supabase db push --project-ref fwikodmrfoorbstmkedx --dry-run --skip-vault   # "Remote database is up to date"
+supabase functions deploy account-delete admin-quotes admin-stats auth-change-password auth-confirm auth-login auth-logout auth-oauth auth-refresh auth-register check-ins consistent-actions game-state goal-profiles goals habits plan-tasks profile projects quote-loves quotes session-marks session-overrides time-blocks --project-ref fwikodmrfoorbstmkedx --no-verify-jwt
+supabase functions list --project-ref fwikodmrfoorbstmkedx
+```
+
+Checked after the deploy: all 25 functions are ACTIVE with `verify_jwt`
+false. With no token, every data or user function answers 401 (`habits`,
+`check-ins`, `game-state`, `projects`, `goals`, `time-blocks`, `plan-tasks`,
+`consistent-actions`, `session-marks`, `session-overrides`, `goal-profiles`,
+`focus-sessions`, `profile`, `admin-stats`, `admin-quotes`, `quote-loves`,
+`POST quotes`, `account-delete`, `auth-change-password`, `auth-logout`). The
+public ones behave as designed: `GET quotes` 200 (anonymous read), and
+`auth-login`, `auth-register`, `auth-refresh` and `auth-oauth` 400 on an
+empty body. `auth-confirm` without `token_hash` returns 303 to
+`error.html?reason=missing`.
+
 **Deploy status (focus plan sync: the work / break plan on
 `focus_sessions`): deployed: yes, live since 2026-12-03** on
 `fwikodmrfoorbstmkedx`. Migration
