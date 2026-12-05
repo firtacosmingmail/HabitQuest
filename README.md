@@ -583,9 +583,20 @@ curl -X PATCH https://api.supabase.com/v1/projects/fwikodmrfoorbstmkedx/config/a
 ```
 
 `SUPABASE_ACCESS_TOKEN` is the token `supabase login` saved. On macOS it is in
-the Keychain (service "Supabase CLI", stored as `go-keyring-base64:<base64>`):
-`export SUPABASE_ACCESS_TOKEN=$(security find-generic-password -s "Supabase CLI" -w | sed 's/^go-keyring-base64://' | base64 -d)`.
+the Keychain (service "Supabase CLI"). Depending on the CLI version it is stored
+either as plain `sbp_…` or as `go-keyring-base64:<base64>`; this handles both:
+
+```bash
+R=$(security find-generic-password -s "Supabase CLI" -w)
+case $R in go-keyring-base64:*) R=$(printf %s "${R#go-keyring-base64:}" | base64 -d);; esac
+export SUPABASE_ACCESS_TOKEN=$R; unset R
+```
+
 Never print or commit it.
+
+**Rebranding the auth emails** (HabitQuest → Perseveo): see
+[`docs/EMAIL_REBRAND.md`](docs/EMAIL_REBRAND.md) for what the live emails say,
+the PATCH body, and the `gh-pages` republish.
 
 **Testing by hand.** Sign up in the app with a real address, open the email,
 tap the link, check that the "Email confirmed! 🎉" page appears, then log in

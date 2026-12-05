@@ -259,6 +259,8 @@ otp_expiry = 3600
 # provider, which rejects template changes (HTTP 400 on `supabase config push`,
 # failing the WHOLE auth update). Uncomment once a custom SMTP provider is set
 # up in [auth.email.smtp] (or the plan is upgraded). See README "Email confirmation".
+# Apply the template with the Management API PATCH in docs/EMAIL_REBRAND.md,
+# never with `supabase config push`.
 # [auth.email.template.confirmation]
 # subject = "Confirm your Perseveo account"
 # content_path = "./supabase/templates/confirmation.html"
